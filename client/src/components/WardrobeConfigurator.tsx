@@ -5,10 +5,10 @@ import { Separator } from "@/components/ui/separator";
 import CorpSelector from "./CorpSelector";
 import CorpArrangement from "./CorpArrangement";
 import ComponentPalette from "./ComponentPalette";
-import type { Corp, ComponentItem, CorpDimensions, WardrobeConfiguration } from "@shared/schema";
+import type { Corp, ComponentItem, CorpDimensions, WardrobeConfiguration, ConfiguredProduct } from "@shared/schema";
 
 interface WardrobeConfiguratorProps {
-  onAddToCart?: (config: any) => void;
+  onAddToCart?: (config: Omit<ConfiguredProduct, 'id'>) => void;
 }
 
 const COMPONENT_TYPES = {
@@ -22,7 +22,7 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
   const [corps, setCorps] = useState<Corp[]>([]);
   const [components, setComponents] = useState<ComponentItem[]>([]);
   const [selectedCorpId, setSelectedCorpId] = useState<string | undefined>();
-  const [draggedComponent, setDraggedComponent] = useState<any>(null);
+  const [draggedComponentType, setDraggedComponentType] = useState<string | null>(null);
 
   const handleAddCorp = (dimensions: CorpDimensions, price: number) => {
     const newCorp: Corp = {
@@ -35,19 +35,8 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
     setSelectedCorpId(newCorp.id);
   };
 
-  const handleReorderCorp = (corpId: string, direction: 'left' | 'right') => {
-    const corpIndex = corps.findIndex(c => c.id === corpId);
-    if (corpIndex === -1) return;
-
-    const newCorps = [...corps];
-    const targetIndex = direction === 'left' ? corpIndex - 1 : corpIndex + 1;
-    
-    if (targetIndex < 0 || targetIndex >= newCorps.length) return;
-
-    [newCorps[corpIndex].order, newCorps[targetIndex].order] = 
-    [newCorps[targetIndex].order, newCorps[corpIndex].order];
-
-    setCorps(newCorps);
+  const handleReorderCorps = (reorderedCorps: Corp[]) => {
+    setCorps(reorderedCorps);
   };
 
   const handleRemoveCorp = (corpId: string) => {
@@ -59,8 +48,10 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
   };
 
   const handleDropComponent = (corpId: string, slot: number) => {
-    if (!draggedComponent) return;
+    if (!draggedComponentType) return;
 
+    const component = JSON.parse(draggedComponentType);
+    
     const existingComponent = components.find(
       c => c.position?.corpId === corpId && c.position?.slot === slot
     );
@@ -70,10 +61,10 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
     }
 
     const newComponent: ComponentItem = {
-      id: `${draggedComponent.id}-${Date.now()}`,
-      type: draggedComponent.type,
-      name: draggedComponent.name,
-      price: draggedComponent.price,
+      id: `${component.id}-${Date.now()}`,
+      type: component.type,
+      name: component.name,
+      price: component.price,
       position: {
         corpId,
         slot,
@@ -81,11 +72,11 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
     };
 
     setComponents([...components, newComponent]);
-    setDraggedComponent(null);
+    setDraggedComponentType(null);
   };
 
   const handleStartDrag = (component: any) => {
-    setDraggedComponent(component);
+    setDraggedComponentType(JSON.stringify(component));
   };
 
   const totalCorpPrice = corps.reduce((sum, corp) => sum + corp.basePrice, 0);
@@ -114,18 +105,19 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
             <CardHeader>
               <CardTitle>Wardrobe Arrangement</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Add corps and arrange them in the order you want (left to right)
+                Drag and drop corps to arrange them in the order you want (left to right)
               </p>
             </CardHeader>
             <CardContent>
               <CorpArrangement
                 corps={corps}
                 components={components}
-                onReorderCorp={handleReorderCorp}
+                onReorderCorps={handleReorderCorps}
                 onRemoveCorp={handleRemoveCorp}
                 selectedCorpId={selectedCorpId}
                 onSelectCorp={setSelectedCorpId}
                 onDropComponent={handleDropComponent}
+                draggedComponentType={draggedComponentType}
               />
             </CardContent>
           </Card>

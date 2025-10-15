@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { GripVertical, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
+import { GripVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { Corp, ComponentItem } from "@shared/schema";
@@ -7,22 +7,27 @@ import type { Corp, ComponentItem } from "@shared/schema";
 interface CorpArrangementProps {
   corps: Corp[];
   components: ComponentItem[];
-  onReorderCorp: (corpId: string, direction: 'left' | 'right') => void;
+  onReorderCorps: (reorderedCorps: Corp[]) => void;
   onRemoveCorp: (corpId: string) => void;
   selectedCorpId?: string;
   onSelectCorp: (corpId: string) => void;
   onDropComponent?: (corpId: string, slot: number) => void;
+  draggedComponentType?: string | null;
 }
 
 export default function CorpArrangement({
   corps,
   components,
-  onReorderCorp,
+  onReorderCorps,
   onRemoveCorp,
   selectedCorpId,
   onSelectCorp,
   onDropComponent,
+  draggedComponentType,
 }: CorpArrangementProps) {
+  const [draggedCorpId, setDraggedCorpId] = useState<string | null>(null);
+  const [dropTargetCorpId, setDropTargetCorpId] = useState<string | null>(null);
+
   const sortedCorps = useMemo(() => {
     return [...corps].sort((a, b) => a.order - b.order);
   }, [corps]);
@@ -31,17 +36,83 @@ export default function CorpArrangement({
     return components.filter(c => c.position?.corpId === corpId);
   };
 
-  const handleDragOver = (e: React.DragEvent, corpId: string, slot: number) => {
+  const handleCorpDragStart = (e: React.DragEvent, corpId: string) => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('type', 'corp');
+    e.dataTransfer.setData('corpId', corpId);
+    setDraggedCorpId(corpId);
+  };
+
+  const handleCorpDragOver = (e: React.DragEvent, targetCorpId: string) => {
+    const dragType = e.dataTransfer.types.includes('type') ? 'corp' : 'component';
+    
+    if (dragType === 'corp') {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDropTargetCorpId(targetCorpId);
+    }
+  };
+
+  const handleCorpDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+      setDropTargetCorpId(null);
+    }
+  };
+
+  const handleCorpDrop = (e: React.DragEvent, targetCorpId: string) => {
+    const dragType = e.dataTransfer.getData('type');
+    
+    if (dragType !== 'corp') return;
+    
     e.preventDefault();
+    e.stopPropagation();
+    setDropTargetCorpId(null);
+    
+    if (!draggedCorpId || draggedCorpId === targetCorpId) {
+      setDraggedCorpId(null);
+      return;
+    }
+
+    const draggedCorp = corps.find(c => c.id === draggedCorpId);
+    const targetCorp = corps.find(c => c.id === targetCorpId);
+    
+    if (!draggedCorp || !targetCorp) return;
+
+    const reordered = corps.map(corp => {
+      if (corp.id === draggedCorpId) {
+        return { ...corp, order: targetCorp.order };
+      } else if (corp.id === targetCorpId) {
+        return { ...corp, order: draggedCorp.order };
+      }
+      return corp;
+    });
+
+    onReorderCorps(reordered);
+    setDraggedCorpId(null);
+  };
+
+  const handleCorpDragEnd = () => {
+    setDraggedCorpId(null);
+    setDropTargetCorpId(null);
+  };
+
+  const handleComponentDragOver = (e: React.DragEvent, corpId: string, slot: number) => {
+    if (!draggedComponentType) return;
+    
+    e.preventDefault();
+    e.stopPropagation();
     e.currentTarget.classList.add('bg-primary/10');
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
+  const handleComponentDragLeave = (e: React.DragEvent) => {
     e.currentTarget.classList.remove('bg-primary/10');
   };
 
-  const handleDrop = (e: React.DragEvent, corpId: string, slot: number) => {
+  const handleComponentDrop = (e: React.DragEvent, corpId: string, slot: number) => {
+    if (!draggedComponentType) return;
+    
     e.preventDefault();
+    e.stopPropagation();
     e.currentTarget.classList.remove('bg-primary/10');
     onDropComponent?.(corpId, slot);
   };
@@ -52,47 +123,27 @@ export default function CorpArrangement({
         const corpComponents = getCorpComponents(corp.id);
         const maxSlots = corp.dimensions.height === 236 ? 8 : 7;
         const isSelected = selectedCorpId === corp.id;
+        const isDraggedOver = dropTargetCorpId === corp.id;
+        const isDragging = draggedCorpId === corp.id;
         
         return (
           <div
             key={corp.id}
-            className={`flex-shrink-0 border-2 rounded-lg p-3 transition-all ${
+            draggable
+            onDragStart={(e) => handleCorpDragStart(e, corp.id)}
+            onDragOver={(e) => handleCorpDragOver(e, corp.id)}
+            onDragLeave={handleCorpDragLeave}
+            onDrop={(e) => handleCorpDrop(e, corp.id)}
+            onDragEnd={handleCorpDragEnd}
+            className={`flex-shrink-0 border-2 rounded-lg p-3 transition-all cursor-move ${
               isSelected ? 'border-primary bg-primary/5' : 'border-border'
-            }`}
+            } ${isDraggedOver ? 'border-accent bg-accent/10 scale-105' : ''} ${isDragging ? 'opacity-50' : ''}`}
             onClick={() => onSelectCorp(corp.id)}
             data-testid={`corp-${idx}`}
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-1">
-                {idx > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onReorderCorp(corp.id, 'left');
-                    }}
-                    data-testid={`button-move-left-${idx}`}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                )}
-                <GripVertical className="h-4 w-4 text-muted-foreground" />
-                {idx < sortedCorps.length - 1 && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onReorderCorp(corp.id, 'right');
-                    }}
-                    data-testid={`button-move-right-${idx}`}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                )}
+                <GripVertical className="h-4 w-4 text-muted-foreground cursor-grab active:cursor-grabbing" />
               </div>
               <Button
                 variant="ghost"
@@ -118,7 +169,7 @@ export default function CorpArrangement({
             </div>
 
             <div 
-              className="space-y-1"
+              className="space-y-1 pointer-events-none"
               style={{ width: `${corp.dimensions.width * 0.8}px`, minWidth: '60px' }}
             >
               {Array.from({ length: maxSlots }).map((_, slotIdx) => {
@@ -126,10 +177,10 @@ export default function CorpArrangement({
                 return (
                   <div
                     key={slotIdx}
-                    className="h-8 border border-dashed border-muted-foreground/30 rounded flex items-center justify-center text-xs transition-colors"
-                    onDragOver={(e) => handleDragOver(e, corp.id, slotIdx)}
-                    onDragLeave={handleDragLeave}
-                    onDrop={(e) => handleDrop(e, corp.id, slotIdx)}
+                    className="h-8 border border-dashed border-muted-foreground/30 rounded flex items-center justify-center text-xs transition-colors pointer-events-auto"
+                    onDragOver={(e) => handleComponentDragOver(e, corp.id, slotIdx)}
+                    onDragLeave={handleComponentDragLeave}
+                    onDrop={(e) => handleComponentDrop(e, corp.id, slotIdx)}
                     data-testid={`slot-${corp.id}-${slotIdx}`}
                   >
                     {component ? (

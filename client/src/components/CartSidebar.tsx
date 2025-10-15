@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import type { CartItem } from "@shared/schema";
+import type { CartItem, WardrobeConfiguration } from "@shared/schema";
 
 interface CartSidebarProps {
   isOpen: boolean;
@@ -17,6 +17,18 @@ export default function CartSidebar({ isOpen, onClose, items, onRemoveItem, onCh
   const subtotal = items.reduce((sum, item) => sum + item.product.totalPrice * item.quantity, 0);
 
   if (!isOpen) return null;
+
+  const renderProductDescription = (product: CartItem['product']) => {
+    if (product.productType === 'wardrobe') {
+      const config = product.configuration as WardrobeConfiguration;
+      const corpsCount = config.corps.length;
+      const componentsCount = config.components.length;
+      return `${corpsCount} corp(s), ${componentsCount} component(s)`;
+    } else {
+      const config = product.configuration as { size: any; components: any[] };
+      return `${config.size.cols}×${config.size.rows} grid`;
+    }
+  };
 
   return (
     <>
@@ -54,10 +66,7 @@ export default function CartSidebar({ isOpen, onClose, items, onRemoveItem, onCh
                         {item.product.productType}
                       </h3>
                       <p className="text-sm text-muted-foreground">
-                        {'width' in item.product.size 
-                          ? `${item.product.size.width}×${item.product.size.height}×${item.product.size.depth} cm`
-                          : `${item.product.size.cols}×${item.product.size.rows} grid`
-                        }
+                        {renderProductDescription(item.product)}
                       </p>
                     </div>
                     <Button
@@ -70,13 +79,13 @@ export default function CartSidebar({ isOpen, onClose, items, onRemoveItem, onCh
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
-                  {item.product.components.length > 0 && (
+                  {item.product.productType === 'wardrobe' && (
                     <div className="mb-3">
-                      <p className="text-xs text-muted-foreground mb-2">Components:</p>
+                      <p className="text-xs text-muted-foreground mb-2">Configuration:</p>
                       <div className="flex flex-wrap gap-1">
-                        {item.product.components.map((comp, compIdx) => (
-                          <Badge key={`${comp.id}-${compIdx}`} variant="secondary" className="text-xs">
-                            {comp.name}
+                        {(item.product.configuration as WardrobeConfiguration).corps.map((corp, corpIdx) => (
+                          <Badge key={`${corp.id}-${corpIdx}`} variant="secondary" className="text-xs">
+                            {corp.dimensions.type === 'corner' ? 'Corner' : `${corp.dimensions.width}cm`}
                           </Badge>
                         ))}
                       </div>

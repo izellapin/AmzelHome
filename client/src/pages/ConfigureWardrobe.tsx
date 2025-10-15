@@ -12,10 +12,10 @@ export default function ConfigureWardrobe() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
-  const handleAddToCart = (config: ConfiguredProduct) => {
+  const handleAddToCart = (config: Omit<ConfiguredProduct, 'id'>) => {
     const newItem: CartItem = {
       id: `cart-${Date.now()}`,
-      product: { ...config, id: `product-${Date.now()}` },
+      product: { ...config, id: `product-${Date.now()}` } as ConfiguredProduct,
       quantity: 1,
     };
     setCartItems([...cartItems, newItem]);

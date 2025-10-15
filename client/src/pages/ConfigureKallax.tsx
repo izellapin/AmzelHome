@@ -5,17 +5,23 @@ import KallaxConfigurator from "@/components/KallaxConfigurator";
 import CartSidebar from "@/components/CartSidebar";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
-import type { CartItem, ConfiguredProduct } from "@shared/schema";
+import type { CartItem, ConfiguredProduct, KallaxSize, ComponentItem } from "@shared/schema";
 
 export default function ConfigureKallax() {
   const [, setLocation] = useLocation();
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
-  const handleAddToCart = (config: ConfiguredProduct) => {
+  const handleAddToCart = (config: { productType: 'kallax', size: KallaxSize, components: ComponentItem[], basePrice: number, totalPrice: number }) => {
     const newItem: CartItem = {
       id: `cart-${Date.now()}`,
-      product: { ...config, id: `product-${Date.now()}` },
+      product: { 
+        id: `product-${Date.now()}`,
+        productType: 'kallax',
+        configuration: { size: config.size, components: config.components },
+        basePrice: config.basePrice,
+        totalPrice: config.totalPrice,
+      },
       quantity: 1,
     };
     setCartItems([...cartItems, newItem]);

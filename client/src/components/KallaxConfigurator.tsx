@@ -19,7 +19,7 @@ const INSERTS = [
 ];
 
 interface KallaxConfiguratorProps {
-  onAddToCart?: (config: any) => void;
+  onAddToCart?: (config: { productType: 'kallax', size: KallaxSize, components: ComponentItem[], basePrice: number, totalPrice: number }) => void;
 }
 
 export default function KallaxConfigurator({ onAddToCart }: KallaxConfiguratorProps) {
