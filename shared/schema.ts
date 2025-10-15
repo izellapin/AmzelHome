@@ -20,15 +20,18 @@ export type User = typeof users.$inferSelect;
 // Product Types
 export type ProductType = 'wardrobe' | 'kallax';
 
-export type WardrobeSize = {
-  width: number;
-  height: number;
-  depth: number;
+export type CorpType = 'standard' | 'corner';
+
+export type CorpDimensions = {
+  width: 50 | 75 | 100;
+  height: 201 | 236;
+  depth: 35 | 58;
+  type: CorpType;
 };
 
-export type KallaxSize = {
-  cols: number;
-  rows: number;
+export type ComponentPosition = {
+  corpId: string;
+  slot: number; // vertical position slot (0-based from top)
 };
 
 export type ComponentItem = {
@@ -36,14 +39,30 @@ export type ComponentItem = {
   type: 'shelf' | 'drawer' | 'hanging-rail' | 'shoe-rack' | 'kallax-door' | 'kallax-drawer' | 'kallax-basket';
   name: string;
   price: number;
-  position?: { row?: number; col?: number; slot?: number };
+  position?: ComponentPosition;
+};
+
+export type Corp = {
+  id: string;
+  dimensions: CorpDimensions;
+  basePrice: number;
+  order: number; // position in the wardrobe arrangement (left to right)
+};
+
+export type WardrobeConfiguration = {
+  corps: Corp[];
+  components: ComponentItem[];
+};
+
+export type KallaxSize = {
+  cols: number;
+  rows: number;
 };
 
 export type ConfiguredProduct = {
   id: string;
   productType: ProductType;
-  size: WardrobeSize | KallaxSize;
-  components: ComponentItem[];
+  configuration: WardrobeConfiguration | { size: KallaxSize; components: ComponentItem[] };
   basePrice: number;
   totalPrice: number;
 };
