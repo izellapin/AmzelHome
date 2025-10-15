@@ -1,157 +1,165 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Plus, Minus, Check } from "lucide-react";
-import type { WardrobeSize, ComponentItem } from "@shared/schema";
-
-const WARDROBE_SIZES = [
-  { width: 100, height: 200, depth: 60, price: 299 },
-  { width: 150, height: 200, depth: 60, price: 399 },
-  { width: 200, height: 200, depth: 60, price: 499 },
-  { width: 250, height: 236, depth: 60, price: 599 },
-];
-
-const COMPONENTS = [
-  { id: 'shelf-1', type: 'shelf' as const, name: 'Shelf', price: 15 },
-  { id: 'drawer-1', type: 'drawer' as const, name: 'Drawer Unit', price: 45 },
-  { id: 'rail-1', type: 'hanging-rail' as const, name: 'Hanging Rail', price: 25 },
-  { id: 'shoe-1', type: 'shoe-rack' as const, name: 'Shoe Rack', price: 35 },
-];
+import CorpSelector from "./CorpSelector";
+import CorpArrangement from "./CorpArrangement";
+import ComponentPalette from "./ComponentPalette";
+import type { Corp, ComponentItem, CorpDimensions, WardrobeConfiguration } from "@shared/schema";
 
 interface WardrobeConfiguratorProps {
   onAddToCart?: (config: any) => void;
 }
 
+const COMPONENT_TYPES = {
+  shelf: { name: 'Shelf', price: 15 },
+  drawer: { name: 'Drawer', price: 45 },
+  'hanging-rail': { name: 'Hanging Rail', price: 25 },
+  'shoe-rack': { name: 'Shoe Rack', price: 35 },
+};
+
 export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfiguratorProps) {
-  const [selectedSize, setSelectedSize] = useState<WardrobeSize & { price: number }>(WARDROBE_SIZES[1]);
+  const [corps, setCorps] = useState<Corp[]>([]);
   const [components, setComponents] = useState<ComponentItem[]>([]);
+  const [selectedCorpId, setSelectedCorpId] = useState<string | undefined>();
+  const [draggedComponent, setDraggedComponent] = useState<any>(null);
 
-  const addComponent = (comp: typeof COMPONENTS[0]) => {
-    const newComponent: ComponentItem = {
-      ...comp,
-      id: `${comp.id}-${Date.now()}`,
+  const handleAddCorp = (dimensions: CorpDimensions, price: number) => {
+    const newCorp: Corp = {
+      id: `corp-${Date.now()}`,
+      dimensions,
+      basePrice: price,
+      order: corps.length,
     };
+    setCorps([...corps, newCorp]);
+    setSelectedCorpId(newCorp.id);
+  };
+
+  const handleReorderCorp = (corpId: string, direction: 'left' | 'right') => {
+    const corpIndex = corps.findIndex(c => c.id === corpId);
+    if (corpIndex === -1) return;
+
+    const newCorps = [...corps];
+    const targetIndex = direction === 'left' ? corpIndex - 1 : corpIndex + 1;
+    
+    if (targetIndex < 0 || targetIndex >= newCorps.length) return;
+
+    [newCorps[corpIndex].order, newCorps[targetIndex].order] = 
+    [newCorps[targetIndex].order, newCorps[corpIndex].order];
+
+    setCorps(newCorps);
+  };
+
+  const handleRemoveCorp = (corpId: string) => {
+    setCorps(corps.filter(c => c.id !== corpId));
+    setComponents(components.filter(c => c.position?.corpId !== corpId));
+    if (selectedCorpId === corpId) {
+      setSelectedCorpId(undefined);
+    }
+  };
+
+  const handleDropComponent = (corpId: string, slot: number) => {
+    if (!draggedComponent) return;
+
+    const existingComponent = components.find(
+      c => c.position?.corpId === corpId && c.position?.slot === slot
+    );
+    
+    if (existingComponent) {
+      setComponents(components.filter(c => c.id !== existingComponent.id));
+    }
+
+    const newComponent: ComponentItem = {
+      id: `${draggedComponent.id}-${Date.now()}`,
+      type: draggedComponent.type,
+      name: draggedComponent.name,
+      price: draggedComponent.price,
+      position: {
+        corpId,
+        slot,
+      },
+    };
+
     setComponents([...components, newComponent]);
+    setDraggedComponent(null);
   };
 
-  const removeComponent = (id: string) => {
-    setComponents(components.filter(c => c.id !== id));
+  const handleStartDrag = (component: any) => {
+    setDraggedComponent(component);
   };
 
-  const totalPrice = selectedSize.price + components.reduce((sum, c) => sum + c.price, 0);
+  const totalCorpPrice = corps.reduce((sum, corp) => sum + corp.basePrice, 0);
+  const totalComponentPrice = components.reduce((sum, comp) => sum + comp.price, 0);
+  const totalPrice = totalCorpPrice + totalComponentPrice;
 
   const handleAddToCart = () => {
+    const configuration: WardrobeConfiguration = {
+      corps,
+      components,
+    };
+    
     onAddToCart?.({
       productType: 'wardrobe',
-      size: selectedSize,
-      components,
-      basePrice: selectedSize.price,
+      configuration,
+      basePrice: totalCorpPrice,
       totalPrice,
     });
   };
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="grid lg:grid-cols-[1fr,400px] gap-8">
-        <div>
-          <Card>
-            <CardHeader>
-              <CardTitle>Wardrobe Preview</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="min-h-[400px] bg-muted rounded-lg flex items-center justify-center relative">
-                <div 
-                  className="bg-card border-2 border-primary rounded-md flex flex-col justify-between p-4"
-                  style={{ 
-                    width: `${selectedSize.width * 1.5}px`, 
-                    height: `${selectedSize.height * 1.5}px`,
-                    maxWidth: '90%',
-                    maxHeight: '90%'
-                  }}
-                >
-                  <div className="text-xs text-muted-foreground text-center">
-                    {selectedSize.width}W × {selectedSize.height}H × {selectedSize.depth}D cm
-                  </div>
-                  <div className="flex-1 flex flex-col gap-2 mt-4">
-                    {components.map((comp, idx) => (
-                      <div key={comp.id} className="bg-muted px-2 py-1 rounded text-xs flex items-center justify-between">
-                        <span>{comp.name}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-5 w-5"
-                          onClick={() => removeComponent(comp.id)}
-                          data-testid={`button-remove-component-${idx}`}
-                        >
-                          <Minus className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
+      <div className="grid lg:grid-cols-[1fr,350px] gap-8">
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Dimensions</CardTitle>
+              <CardTitle>Wardrobe Arrangement</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Add corps and arrange them in the order you want (left to right)
+              </p>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {WARDROBE_SIZES.map((size) => (
-                <Button
-                  key={`${size.width}-${size.height}`}
-                  variant={selectedSize.width === size.width && selectedSize.height === size.height ? "default" : "outline"}
-                  className="w-full justify-between"
-                  onClick={() => setSelectedSize(size)}
-                  data-testid={`button-size-${size.width}x${size.height}`}
-                >
-                  <span>{size.width}×{size.height}×{size.depth} cm</span>
-                  <span>${size.price}</span>
-                  {selectedSize.width === size.width && selectedSize.height === size.height && (
-                    <Check className="h-4 w-4 ml-2" />
-                  )}
-                </Button>
-              ))}
+            <CardContent>
+              <CorpArrangement
+                corps={corps}
+                components={components}
+                onReorderCorp={handleReorderCorp}
+                onRemoveCorp={handleRemoveCorp}
+                selectedCorpId={selectedCorpId}
+                onSelectCorp={setSelectedCorpId}
+                onDropComponent={handleDropComponent}
+              />
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Components</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {COMPONENTS.map((comp) => (
-                <Button
-                  key={comp.id}
-                  variant="outline"
-                  className="w-full justify-between"
-                  onClick={() => addComponent(comp)}
-                  data-testid={`button-add-${comp.type}`}
-                >
-                  <span>{comp.name}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">${comp.price}</span>
-                    <Plus className="h-4 w-4" />
-                  </div>
-                </Button>
-              ))}
-            </CardContent>
-          </Card>
+          {selectedCorpId && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Add Components to Selected Corp</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Drag components from the palette and drop them into the slots
+                </p>
+              </CardHeader>
+              <CardContent>
+                <ComponentPalette
+                  onStartDrag={handleStartDrag}
+                  selectedCorpId={selectedCorpId}
+                />
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          <CorpSelector onAddCorp={handleAddCorp} />
 
           <Card>
             <CardContent className="pt-6 space-y-4">
               <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Base Price</span>
-                <span className="font-medium">${selectedSize.price}</span>
+                <span className="text-sm text-muted-foreground">Corps ({corps.length})</span>
+                <span className="font-medium">${totalCorpPrice}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Components ({components.length})</span>
-                <span className="font-medium">${components.reduce((sum, c) => sum + c.price, 0)}</span>
+                <span className="font-medium">${totalComponentPrice}</span>
               </div>
               <Separator />
               <div className="flex justify-between items-center text-lg font-bold">
@@ -162,6 +170,7 @@ export default function WardrobeConfigurator({ onAddToCart }: WardrobeConfigurat
                 className="w-full" 
                 size="lg"
                 onClick={handleAddToCart}
+                disabled={corps.length === 0}
                 data-testid="button-add-to-cart"
               >
                 Add to Cart
