@@ -658,9 +658,9 @@ export default function Scene3D({
         const arm50 = createRealisticFrame(arm50Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm50`);
         cornerGroup.add(arm50);
         
-        // === RED: 100cm FRAME rotated so its front faces the right side of 50cm frame ===
+        // === RED: 100cm FRAME rotated so its FRONT faces the right side of 50cm frame ===
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
-        arm100.rotation.y = Math.PI / 2; // Rotate 90° so opening faces left
+        arm100.rotation.y = -Math.PI / 2; // Rotate -90° so front/opening faces left toward 50cm
         arm100.position.set(frame.x + arm50Width + depth, 0, depth/2 + arm100Width/2);
         cornerGroup.add(arm100);
         
@@ -712,7 +712,7 @@ export default function Scene3D({
             // 100cm frame shelf (rotated)
             const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
             const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
-            shelf100Mesh.rotation.y = Math.PI / 2;
+            shelf100Mesh.rotation.y = -Math.PI / 2;
             shelf100Mesh.position.set(frame.x + arm50Width + depth/2, interior.y, depth/2 + arm100Width/2);
             shelf100Mesh.castShadow = true;
             shelf100Mesh.receiveShadow = true;
