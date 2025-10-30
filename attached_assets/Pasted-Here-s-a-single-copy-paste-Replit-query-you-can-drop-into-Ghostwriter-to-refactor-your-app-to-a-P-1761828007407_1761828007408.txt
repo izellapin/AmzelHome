@@ -1,0 +1,221 @@
+Here’s a single, copy-paste “Replit query” you can drop into Ghostwriter to refactor your app to a PAX-style Wardrobe-only builder with proper step order, 3D view, and a realistic corner frame option.
+
+⸻
+
+REPLIT QUERY (paste everything below):
+
+Refactor my project into a PAX-style Wardrobe configurator (ignore KALLAX completely). Enforce the build order and add a 3D scene. Details/specs and acceptance criteria follow.
+
+Scope
+	•	Product line: IKEA PAX Wardrobe only.
+	•	Steps (hard-gated, in this exact order):
+	1.	Frames (incl. regular and corner frame option)
+	2.	Doors (only after at least one frame exists)
+	3.	Handles (only after at least one door exists)
+	4.	Interiors (shelves, drawers, rails, etc.; only inside existing frames)
+	•	Each frame’s interior is independently editable (select a frame → edit its contents).
+	•	Add a proper 3D view with realistic proportions/materials and live measurements.
+
+⸻
+
+Core data model (TypeScript)
+
+type Cm = number; // store everything in cm internally
+
+export type Depth = 35 | 58;
+export type Height = 201 | 236;
+export type Width = 50 | 75 | 100;
+
+export type FrameType = 'regular' | 'corner';
+export type DoorType = 'hinged' | 'sliding';
+
+export interface FrameBase {
+  id: string;
+  type: FrameType;
+  depth: Depth;
+  height: Height;
+  color: 'white' | 'beige' | 'gray';
+  x: number; // cm, world coordinate (left-to-right along wall)
+}
+
+// Regular frame uses PAX widths
+export interface RegularFrame extends FrameBase {
+  type: 'regular';
+  width: Width;
+}
+
+/**
+ * Corner frame spec (PAX “add-on corner unit” behaviour):
+ * - Occupies a square footprint of depth x depth along each wall run.
+ * - Available depths: 35 or 58 cm; heights: 201 or 236 cm.
+ * - “Width” is not a user-chosen number; the visible aperture is derived.
+ * - Must be attached to LEFT or RIGHT end of a run and “snaps” adjacent frames.
+ */
+export interface CornerFrame extends FrameBase {
+  type: 'corner';
+  orientation: 'left' | 'right'; // which end of the run it attaches to
+  // For layout, the corner consumes 'depth' along X for its front-facing leg.
+}
+
+export type Frame = RegularFrame | CornerFrame;
+
+export interface Door {
+  id: string;
+  frameId: string; // which frame it covers
+  type: DoorType;
+  // For hinged doors on regular frames:
+  panelWidth?: Width | 50; // model 50cm leafs, combine as needed
+  style: 'plain' | 'mirror';
+}
+
+export type InteriorItemType = 'shelf' | 'drawer' | 'rail' | 'basket';
+
+export interface InteriorItem {
+  id: string;
+  frameId: string;
+  kind: InteriorItemType;
+  y: number; // cm from floor within the frame
+  // All interiors must match the frame footprint:
+  width: Width | Cm;   // for corner, computed effective span
+  depth: Depth;
+}
+
+export interface BuildState {
+  step: 'frames' | 'doors' | 'handles' | 'interiors';
+  frames: Frame[];
+  doors: Door[];
+  interiors: InteriorItem[];
+  // Derived:
+  totalWidthCm: number;
+}
+
+
+⸻
+
+Sizes & constraints (match PAX, inches shown in UI but store cm)
+	•	Regular frames
+	•	Widths: 50 / 75 / 100 cm (≈ 19 5/8”, 29 1/2”, 39 3/8”)
+	•	Depths: 35 / 58 cm (≈ 13 3/4”, 22 7/8”)
+	•	Heights: 201 / 236 cm (≈ 79 1/8”, 92 7/8”)
+	•	Corner frame (add-on corner unit)
+	•	Depth options: 35 / 58 cm (same as frames)
+	•	Heights: 201 / 236 cm
+	•	Footprint: depth × depth square that “wraps” the corner; visually the opening looks like IKEA’s corner unit.
+	•	Must be placed at the left or right end of a run; it consumes depth cm of linear run width.
+	•	Adjacent regular frames must align in height & depth with the corner unit.
+	•	Doors
+	•	Hinged doors use 50 cm leafs (compose per frame width: 1×50, 2×50 for 100, 50+25 for 75 → we’ll simplify: for 75, offer 50+25 or 75 single if style allows; default 2-leaf for 100).
+	•	Doors not allowed on corner frame (corner gets open shelves by default).
+	•	Interiors
+	•	Interiors must match the frame’s footprint (same depth; width equals frame width; for corner, use corner-specific shelves/drawers list).
+
+Enforce at runtime:
+	•	Cannot add Doors until there’s at least 1 Frame.
+	•	Cannot add Handles until there’s at least 1 Door.
+	•	Cannot add Interiors until there’s at least 1 Frame.
+	•	When a frame is deleted, cascade delete its doors/handles/interiors.
+
+⸻
+
+UI/UX (React + Tailwind)
+	•	Left: 3D scene (full height). Right: panel with sections:
+	•	Frames (default open) → Regular / Corner tabs
+	•	Doors (disabled until frames exist)
+	•	Handles (disabled until doors exist)
+	•	Interiors (disabled until frames exist)
+	•	Drag-to-reorder frames horizontally; corner frame can only sit at either end; show “ghost snap” when dragging near an end.
+	•	Clicking any frame selects it (outline highlight in 3D) and opens its per-frame interior editor tab with a mini vertical ruler to place items (drag shelves/drawers to Y).
+	•	Overlay live dimensions badges like IKEA (total run width, frame heights).
+
+⸻
+
+3D (Three.js)
+	•	Use Three.js with OrbitControls, grid/Floor, and metric scale (1 cm = 0.01 units or 1 unit = 1 cm—pick one and stick to it).
+	•	Materials: simple laminate (white/beige/gray), mild roughness, AO, a hemi light + directional light for soft shadows.
+	•	Geometry helpers:
+	•	buildRegularFrame(widthCm, depthCm, heightCm)
+	•	buildCornerFrame(depthCm, heightCm, orientation) → L-shaped carcass front with triangular top/bottom panel and internal triangular shelves (approximate the PAX corner look).
+	•	buildDoorLeaf(widthCm, heightCm, style); hinge side based on frame slot.
+	•	buildShelf(widthCm, depthCm, thickness=2cm), buildDrawer(...), buildRail(...).
+	•	Keep meshes grouped by frameId; selections toggle a blue outline (OutlinePass).
+	•	Show measurement labels (sprite text) above run and alongside height.
+
+⸻
+
+State machine to gate steps
+
+function nextAllowedStep(state: BuildState): BuildState['step'] {
+  if (state.frames.length === 0) return 'frames';
+  if (state.doors.length === 0)  return Math.min(['frames','doors'].indexOf(state.step),1) ? 'doors' : 'doors';
+  // Handles are implicit children of doors; expose step but block if 0 doors
+  if (state.doors.length > 0 && state.step === 'handles') return 'handles';
+  return state.step;
+}
+
+function guardAction(step: BuildState['step'], action: string): boolean {
+  switch (step) {
+    case 'frames':   return action.startsWith('frame:');
+    case 'doors':    return action.startsWith('door:')   || action.startsWith('frame:');
+    case 'handles':  return action.startsWith('handle:') || action.startsWith('door:') || action.startsWith('frame:');
+    case 'interiors':return action.startsWith('interior:') || action.startsWith('frame:');
+  }
+}
+
+
+⸻
+
+Per-frame interior editor
+	•	In Interiors step, the right panel switches to “Selected Frame”.
+	•	Components palette: Shelf, Drawer, Rail, Basket.
+	•	Drag onto a vertical track; items snap to 32 mm increments.
+	•	Validate width/depth match the frame; for corner, show only corner shelves/drawers and render triangular shelves.
+
+function addInteriorItem(frame: Frame, kind: InteriorItemType, y: Cm) {
+  const width = frame.type === 'regular' ? (frame as RegularFrame).width : frame.depth; // corner effective span
+  const depth = frame.depth;
+  // push InteriorItem with computed width/depth
+}
+
+
+⸻
+
+Corner frame UI
+	•	In Frames tab add a “Corner” sub-tab with:
+	•	Depth toggle: 35 / 58 cm
+	•	Height toggle: 201 / 236 cm
+	•	Orientation: Left / Right
+	•	Placement:
+	•	If no frames exist, placing a corner sets it at x = 0 (left).
+	•	If frames exist, allow placing only at the leftmost (x=0) or rightmost end (x = totalWidthCm).
+	•	Corner consumes depth cm of run width; update totalWidthCm.
+	•	Doors: disabled for selected corner frame; interiors show corner shelves only.
+
+⸻
+
+Validation & snapping
+	•	Prevent mixed depths or heights in a single continuous run (match IKEA rules).
+	•	When a user tries to drop a frame that breaks depth/height continuity, show a toast and refuse.
+	•	When dragging frames, show snap lines and animate reflow.
+	•	Recompute totalWidthCm after each change.
+
+⸻
+
+UI polish
+	•	Replace the old “Add Corp” box with this PAX flow.
+	•	Disable/gray out later steps until allowed; show reasons (“Add doors after adding frames”, etc.).
+	•	Live price tally (use placeholder prices: 50=170€, 75=180€, 100=200€, corner=410€, doors=110€/leaf, shelves=10€, drawers=30€; store in a pricing.ts).
+
+⸻
+
+Tests / acceptance
+	•	[ ] Cannot add Doors/Handles/Interiors before Frames.
+	•	[ ] Corner frame can only be at ends; consumes depth cm width.
+	•	[ ] Per-frame interior editing works; items stay attached when reordering frames.
+	•	[ ] 3D scene renders realistic sizes; measurement badges match totals.
+	•	[ ] Deleting a frame removes its doors/handles/interiors.
+
+Implement this end-to-end. Keep code modular (/scene, /state, /ui). Migrate existing wardrobe code, delete all KALLAX logic/routes, and wire the new gated flow with Three.js rendering and the corner frame option described above.
+
+⸻
+
+Want me to tailor this for your exact repo structure (file names/paths)? If you paste your current src tree, I’ll generate drop-in files and imports.

@@ -17,52 +17,85 @@ export const insertUserSchema = createInsertSchema(users).pick({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
-// Product Types
-export type ProductType = 'wardrobe' | 'kallax';
+export type Cm = number;
 
-export type CorpType = 'standard' | 'corner';
+export type Depth = 35 | 58;
+export type Height = 201 | 236;
+export type Width = 50 | 75 | 100;
 
-export type CorpDimensions = {
-  width: 50 | 75 | 100;
-  height: 201 | 236;
-  depth: 35 | 58;
-  type: CorpType;
-};
+export type FrameType = 'regular' | 'corner';
+export type DoorType = 'hinged' | 'sliding';
+export type HandleType = 'metal' | 'leather' | 'integrated';
 
-export type ComponentPosition = {
-  corpId: string;
-  slot: number; // vertical position slot (0-based from top)
-};
-
-export type ComponentItem = {
+export interface FrameBase {
   id: string;
-  type: 'shelf' | 'drawer' | 'hanging-rail' | 'shoe-rack' | 'kallax-door' | 'kallax-drawer' | 'kallax-basket';
-  name: string;
-  price: number;
-  position?: ComponentPosition;
-};
+  type: FrameType;
+  depth: Depth;
+  height: Height;
+  color: 'white' | 'beige' | 'gray';
+  x: number;
+}
 
-export type Corp = {
+export interface RegularFrame extends FrameBase {
+  type: 'regular';
+  width: Width;
+}
+
+export interface CornerFrame extends FrameBase {
+  type: 'corner';
+  orientation: 'left' | 'right';
+}
+
+export type Frame = RegularFrame | CornerFrame;
+
+export interface Door {
   id: string;
-  dimensions: CorpDimensions;
-  basePrice: number;
-  order: number; // position in the wardrobe arrangement (left to right)
-};
+  frameId: string;
+  type: DoorType;
+  panelWidth?: Width | 50;
+  style: 'plain' | 'mirror' | 'glass';
+  color: 'white' | 'beige' | 'gray' | 'black';
+}
 
-export type WardrobeConfiguration = {
-  corps: Corp[];
-  components: ComponentItem[];
-};
+export interface Handle {
+  id: string;
+  doorId: string;
+  type: HandleType;
+  color: 'silver' | 'black' | 'brass' | 'leather';
+}
 
-export type KallaxSize = {
-  cols: number;
-  rows: number;
-};
+export type InteriorItemType = 'shelf' | 'drawer' | 'rail' | 'basket';
+
+export interface InteriorItem {
+  id: string;
+  frameId: string;
+  kind: InteriorItemType;
+  y: number;
+  width: Width | Cm;
+  depth: Depth;
+}
+
+export type BuildStep = 'frames' | 'doors' | 'handles' | 'interiors';
+
+export interface BuildState {
+  step: BuildStep;
+  frames: Frame[];
+  doors: Door[];
+  handles: Handle[];
+  interiors: InteriorItem[];
+  totalWidthCm: number;
+}
+
+export interface WardrobeConfiguration {
+  buildState: BuildState;
+}
+
+export type ProductType = 'wardrobe';
 
 export type ConfiguredProduct = {
   id: string;
   productType: ProductType;
-  configuration: WardrobeConfiguration | { size: KallaxSize; components: ComponentItem[] };
+  configuration: WardrobeConfiguration;
   basePrice: number;
   totalPrice: number;
 };
