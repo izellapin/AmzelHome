@@ -37,8 +37,9 @@ export function calculateTotalWidth(frames: Frame[]): number {
     if (frame.type === 'regular') {
       total += frame.width;
     } else {
-      // Corner frames have fixed standard width
-      total += CORNER_FRAME_WIDTH;
+      // Corner frames: only the 50cm front piece counts for horizontal width
+      // The 100cm arm extends perpendicular (left or right)
+      total += 50;
     }
   }
   return total;
