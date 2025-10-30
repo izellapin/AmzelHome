@@ -713,7 +713,7 @@ export default function Scene3D({
         
         const armRotationY = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
         const armPosX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-        const armPosZ = -depth/2 + 8 + (isRightCorner ? 0 : -arm100Width);
+        const armPosZ = -depth/2 + 8; // Both corners pushed forward by 8cm
         
         arm100.rotation.y = armRotationY;
         arm100.position.set(armPosX, 0, armPosZ);
@@ -735,7 +735,7 @@ export default function Scene3D({
           const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
           const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
           const highlight100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-          const highlight100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : -arm100Width/2);
+          const highlight100Z = -depth/2 + 8 + arm100Width/2;
           highlight100.position.set(highlight100X, height/2, highlight100Z);
           cornerGroup.add(highlight100);
         }
@@ -771,7 +771,7 @@ export default function Scene3D({
             const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
             shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
             const shelf100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-            const shelf100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : -arm100Width/2);
+            const shelf100Z = -depth/2 + 8 + arm100Width/2;
             shelf100Mesh.position.set(shelf100X, interior.y, shelf100Z);
             shelf100Mesh.castShadow = true;
             shelf100Mesh.receiveShadow = true;
