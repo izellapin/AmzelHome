@@ -220,12 +220,10 @@ export default function Scene3D({
       getMousePosition(event);
       const frameId = findFrameUnderMouse();
       
-      if (frameId && onSelectFrame) {
-        onSelectFrame(frameId);
-        
+      if (frameId) {
         const frame = frames.find(f => f.id === frameId);
         if (frame) {
-          // Calculate slots for drag
+          // Set drag state BEFORE calling onSelectFrame to ensure useEffect sees the correct state
           const slots = calculateSlots(frameId);
           const currentIndex = frames.filter(f => f.id !== frameId).filter(f => f.x < frame.x).length;
           
@@ -240,6 +238,11 @@ export default function Scene3D({
           skipCameraUpdateRef.current = true; // Prevent camera updates during drag
           controls.enabled = false; // Disable orbit controls while dragging
           renderer.domElement.style.cursor = 'grabbing';
+          
+          // Now trigger selection which will cause re-render with drag state already set
+          if (onSelectFrame) {
+            onSelectFrame(frameId);
+          }
         }
       }
     };
@@ -794,9 +797,9 @@ export default function Scene3D({
       if (sortedFrames.length > 0) {
         // Calculate bounds accounting for left corner frames extending to negative X
         const minX = Math.min(...sortedFrames.map(f => {
-          // Left corner frames extend to the left (negative X direction)
+          // Left corner frames: 100cm arm extends to the left from frame.x
           if (f.type === 'corner' && f.orientation === 'left') {
-            return f.x - f.depth; // 100cm arm extends to the left
+            return f.x - f.depth; // arm position: frame.x - depth/2, extends depth in X
           }
           return f.x;
         }));
