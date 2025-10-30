@@ -237,77 +237,58 @@ export default function Scene3D({
         const mouseX = planeIntersectPoint.x;
         const slots = dragStateRef.current.slots;
         
-        // Find nearest slot based on mouse position
+        // Find nearest slot based on mouse position using midpoints for better precision
         let nearestSlotIndex = 0;
-        let minDistance = Infinity;
         
         for (let i = 0; i < slots.length; i++) {
-          const distance = Math.abs(mouseX - slots[i].x);
-          if (distance < minDistance) {
-            minDistance = distance;
+          if (mouseX < slots[i].midpoint) {
             nearestSlotIndex = i;
+            break;
+          }
+          if (i === slots.length - 1) {
+            nearestSlotIndex = slots.length - 1;
           }
         }
         
-        // Update current slot if changed, and reorder frames
-        if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex) {
+        // Update ghost if slot changed OR if ghost doesn't exist yet (prevents constant recreation)
+        if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex || !dragStateRef.current.ghostMesh) {
           dragStateRef.current.currentSlotIndex = nearestSlotIndex;
           
-          // Build new frame order based on slot
-          const otherFrames = frames
-            .filter(f => f.id !== dragStateRef.current.draggedFrameId)
-            .sort((a, b) => a.x - b.x);
-          
-          const newFrameOrder: string[] = [];
-          for (let i = 0; i <= otherFrames.length; i++) {
-            if (i === nearestSlotIndex) {
-              newFrameOrder.push(dragStateRef.current.draggedFrameId!);
-            }
-            if (i < otherFrames.length) {
-              newFrameOrder.push(otherFrames[i].id);
-            }
+          // Remove old ghost if exists
+          if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
+            frameGroup.remove(dragStateRef.current.ghostMesh);
           }
           
-          // Call onReorderFrames to update positions properly
-          if (onReorderFrames) {
-            onReorderFrames(newFrameOrder);
-          }
+          // Create ghost preview at snap position
+          const frame = dragStateRef.current.draggedFrame;
+          const snappedX = slots[nearestSlotIndex].x;
+          
+          const ghostMaterial = new THREE.MeshBasicMaterial({
+            color: 0x4ade80,
+            transparent: true,
+            opacity: 0.3,
+            wireframe: false
+          });
+          
+          const frameWidth = frame.type === 'regular' ? (frame as any).width : frame.depth;
+          const frameHeight = frame.height;
+          const frameDepth = frame.depth;
+          
+          const ghostGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
+          const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
+          ghostMesh.position.set(snappedX + frameWidth / 2, frameHeight / 2, 0);
+          
+          // Add edges for better visibility
+          const edges = new THREE.EdgesGeometry(ghostGeo);
+          const edgeLine = new THREE.LineSegments(
+            edges,
+            new THREE.LineBasicMaterial({ color: 0x22c55e, linewidth: 2 })
+          );
+          ghostMesh.add(edgeLine);
+          
+          frameGroup.add(ghostMesh);
+          dragStateRef.current.ghostMesh = ghostMesh;
         }
-        
-        // Remove old ghost if exists
-        if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
-          frameGroup.remove(dragStateRef.current.ghostMesh);
-        }
-        
-        // Create ghost preview at snap position
-        const frame = dragStateRef.current.draggedFrame;
-        const snappedX = slots[nearestSlotIndex].x;
-        
-        const ghostMaterial = new THREE.MeshBasicMaterial({
-          color: 0x4ade80,
-          transparent: true,
-          opacity: 0.3,
-          wireframe: false
-        });
-        
-        const frameWidth = frame.type === 'regular' ? frame.width : frame.depth;
-        const frameHeight = frame.height;
-        const frameDepth = frame.depth;
-        
-        const ghostGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
-        const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
-        ghostMesh.position.set(snappedX + frameWidth / 2, frameHeight / 2, 0);
-        
-        // Add edges for better visibility
-        const edges = new THREE.EdgesGeometry(ghostGeo);
-        const edgeLine = new THREE.LineSegments(
-          edges,
-          new THREE.LineBasicMaterial({ color: 0x22c55e, linewidth: 2 })
-        );
-        ghostMesh.add(edgeLine);
-        
-        frameGroup.add(ghostMesh);
-        dragStateRef.current.ghostMesh = ghostMesh;
         
       } else {
         // Update cursor when hovering over frames
@@ -317,10 +298,31 @@ export default function Scene3D({
     };
 
     const onMouseUp = () => {
-      if (dragStateRef.current.isDragging) {
+      if (dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId) {
         // Remove ghost mesh
         if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
           frameGroup.remove(dragStateRef.current.ghostMesh);
+        }
+        
+        // Now perform the actual reorder based on final slot index
+        const finalSlotIndex = dragStateRef.current.currentSlotIndex;
+        const otherFrames = frames
+          .filter(f => f.id !== dragStateRef.current.draggedFrameId)
+          .sort((a, b) => a.x - b.x);
+        
+        const newFrameOrder: string[] = [];
+        for (let i = 0; i <= otherFrames.length; i++) {
+          if (i === finalSlotIndex) {
+            newFrameOrder.push(dragStateRef.current.draggedFrameId!);
+          }
+          if (i < otherFrames.length) {
+            newFrameOrder.push(otherFrames[i].id);
+          }
+        }
+        
+        // Call onReorderFrames to finalize the position
+        if (onReorderFrames) {
+          onReorderFrames(newFrameOrder);
         }
         
         dragStateRef.current.isDragging = false;
@@ -498,6 +500,7 @@ export default function Scene3D({
 
     sortedFrames.forEach((frame) => {
       const isSelected = selectedFrameId === frame.id;
+      const isDragging = dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId === frame.id;
 
       if (frame.type === 'regular') {
         // Create realistic hollow frame using the frame's X position
@@ -510,6 +513,12 @@ export default function Scene3D({
           isSelected,
           frame.id
         );
+        
+        // Hide the frame if it's being dragged (show only ghost)
+        if (isDragging) {
+          frameGroup3D.visible = false;
+        }
+        
         frameGroup.add(frameGroup3D);
 
         // Add interiors
@@ -638,6 +647,12 @@ export default function Scene3D({
           const edges2 = new THREE.EdgesGeometry(rightLegGeo);
           const outline2 = new THREE.LineSegments(edges2, lineMaterial);
           rightLegMesh.add(outline2);
+        }
+        
+        // Hide corner frame if it's being dragged
+        if (isDragging) {
+          leftLegMesh.visible = false;
+          rightLegMesh.visible = false;
         }
         
         frameGroup.add(leftLegMesh);
