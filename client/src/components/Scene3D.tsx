@@ -658,11 +658,12 @@ export default function Scene3D({
         const arm50 = createRealisticFrame(arm50Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm50`);
         cornerGroup.add(arm50);
         
-        // === RED: 100cm FRAME rotated, aligned at corner ===
+        // === RED: 100cm FRAME rotated, perpendicular to 50cm ===
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
-        arm100.rotation.y = -Math.PI / 2; // Rotate -90° so front/opening faces left toward 50cm
-        // Position so back of 50cm (at z=depth) aligns with left edge of 100cm  
-        arm100.position.set(frame.x + arm50Width, 0, depth);
+        arm100.rotation.y = -Math.PI / 2; // Rotate -90° so it extends to the right
+        // Position: touching right edge of 50cm, extending perpendicular
+        // After rotation: depth becomes width (X), arm100Width becomes depth (Z)
+        arm100.position.set(frame.x + arm50Width + depth/2, 0, depth + arm100Width/2);
         cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
