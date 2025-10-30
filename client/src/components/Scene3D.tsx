@@ -13,12 +13,14 @@ interface Scene3DProps {
   onSelectFrame?: (frameId: string) => void;
 }
 
-// Helper function to get frame width
+// Helper function to get frame width for positioning
 function getFrameWidth(frame: Frame): number {
   if (frame.type === 'regular') {
     return frame.width;
   } else {
-    return CORNER_FRAME_WIDTH;
+    // Corner frames: only count the 50cm front-facing piece
+    // The 100cm arm extends perpendicular (not horizontally)
+    return 50;
   }
 }
 
