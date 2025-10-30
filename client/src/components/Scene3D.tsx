@@ -625,7 +625,7 @@ export default function Scene3D({
         });
 
       } else {
-        // L-shaped Corner frame - IKEA PAX style hollow frame with panels
+        // L-shaped Corner frame - Simple two-frame L configuration
         const colorDefs: Record<string, { outer: number; inner: number; roughness: number }> = {
           white: { outer: 0xffffff, inner: 0xf5f5f5, roughness: 0.4 },
           beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
@@ -634,8 +634,9 @@ export default function Scene3D({
         const colorDef = colorDefs[frame.color] || colorDefs.white;
         
         const panelThickness = 1.8;
-        const armWidth = CORNER_FRAME_WIDTH; // 100cm
-        const armDepth = frame.depth; // 35cm or 58cm
+        const arm100Width = 100; // 100cm arm
+        const arm50Width = 50;   // 50cm arm
+        const depth = frame.depth; // 35 or 58cm - same for both arms
         const height = frame.height; // 201cm or 236cm
         
         const outerMat = new THREE.MeshStandardMaterial({ 
@@ -653,142 +654,31 @@ export default function Scene3D({
         const cornerGroup = new THREE.Group();
         cornerGroup.userData.frameId = frame.id;
         
-        // Build hollow corner frame using thin panels
-        // FRONT ARM (extends along +Z from frame.x to frame.x+armWidth, depth 0 to armDepth)
+        //  === 100cm ARM (horizontal, extends along +Z) ===
+        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm100`);
+        cornerGroup.add(arm100);
         
-        // Front arm - Left panel
-        const frontLeftPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(panelThickness, height, armDepth),
-          [outerMat, outerMat, outerMat, outerMat, outerMat, innerMat]
-        );
-        frontLeftPanel.position.set(frame.x + panelThickness/2, height/2, armDepth/2);
-        frontLeftPanel.castShadow = true;
-        frontLeftPanel.receiveShadow = true;
-        cornerGroup.add(frontLeftPanel);
+        // === 50cm ARM (perpendicular, extends along -Z) ===
+        const arm50 = createRealisticFrame(arm50Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm50`);
+        // Rotate 90 degrees and position perpendicular to the 100cm arm
+        arm50.rotation.y = -Math.PI / 2;
+        arm50.position.set(0, 0, -arm50Width/2 - depth/2);
+        cornerGroup.add(arm50);
         
-        // Front arm - Right panel
-        const frontRightPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(panelThickness, height, armDepth),
-          [outerMat, outerMat, outerMat, outerMat, innerMat, outerMat]
-        );
-        frontRightPanel.position.set(frame.x + armWidth - panelThickness/2, height/2, armDepth/2);
-        frontRightPanel.castShadow = true;
-        frontRightPanel.receiveShadow = true;
-        cornerGroup.add(frontRightPanel);
-        
-        // Front arm - Front panel (exterior face)
-        const frontFrontPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(armWidth - 2*panelThickness, height, panelThickness),
-          outerMat
-        );
-        frontFrontPanel.position.set(frame.x + armWidth/2, height/2, armDepth - panelThickness/2);
-        frontFrontPanel.castShadow = true;
-        frontFrontPanel.receiveShadow = true;
-        cornerGroup.add(frontFrontPanel);
-        
-        // Front arm - Top panel
-        const frontTopPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(armWidth, panelThickness, armDepth),
-          [outerMat, outerMat, outerMat, innerMat, outerMat, outerMat]
-        );
-        frontTopPanel.position.set(frame.x + armWidth/2, height - panelThickness/2, armDepth/2);
-        frontTopPanel.castShadow = true;
-        frontTopPanel.receiveShadow = true;
-        cornerGroup.add(frontTopPanel);
-        
-        // Front arm - Bottom panel
-        const frontBottomPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(armWidth, panelThickness, armDepth),
-          outerMat
-        );
-        frontBottomPanel.position.set(frame.x + armWidth/2, panelThickness/2, armDepth/2);
-        frontBottomPanel.castShadow = true;
-        frontBottomPanel.receiveShadow = true;
-        cornerGroup.add(frontBottomPanel);
-        
-        // SIDE ARM (extends along -Z from frame.x to frame.x+armDepth, depth -armWidth to 0)
-        
-        // Side arm - Left panel
-        const sideLeftPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(panelThickness, height, armWidth),
-          [outerMat, outerMat, outerMat, outerMat, outerMat, innerMat]
-        );
-        sideLeftPanel.position.set(frame.x + panelThickness/2, height/2, -armWidth/2);
-        sideLeftPanel.castShadow = true;
-        sideLeftPanel.receiveShadow = true;
-        cornerGroup.add(sideLeftPanel);
-        
-        // Side arm - Right panel (full length)
-        const sideRightPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(panelThickness, height, armWidth),
-          [outerMat, outerMat, outerMat, outerMat, innerMat, outerMat]
-        );
-        sideRightPanel.position.set(frame.x + armDepth - panelThickness/2, height/2, -armWidth/2);
-        sideRightPanel.castShadow = true;
-        sideRightPanel.receiveShadow = true;
-        cornerGroup.add(sideRightPanel);
-        
-        // Side arm - Back panel (exterior face)
-        const sideBackPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(armDepth - 2*panelThickness, height, panelThickness),
-          outerMat
-        );
-        sideBackPanel.position.set(frame.x + armDepth/2, height/2, -armWidth + panelThickness/2);
-        sideBackPanel.castShadow = true;
-        sideBackPanel.receiveShadow = true;
-        cornerGroup.add(sideBackPanel);
-        
-        // Side arm - Top panel
-        const sideTopPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(armDepth, panelThickness, armWidth),
-          [outerMat, outerMat, outerMat, innerMat, outerMat, outerMat]
-        );
-        sideTopPanel.position.set(frame.x + armDepth/2, height - panelThickness/2, -armWidth/2);
-        sideTopPanel.castShadow = true;
-        sideTopPanel.receiveShadow = true;
-        cornerGroup.add(sideTopPanel);
-        
-        // Side arm - Bottom panel
-        const sideBottomPanel = new THREE.Mesh(
-          new THREE.BoxGeometry(armDepth, panelThickness, armWidth),
-          outerMat
-        );
-        sideBottomPanel.position.set(frame.x + armDepth/2, panelThickness/2, -armWidth/2);
-        sideBottomPanel.castShadow = true;
-        sideBottomPanel.receiveShadow = true;
-        cornerGroup.add(sideBottomPanel);
-        
-        // Add edge lines for realism
-        const panels = [
-          frontLeftPanel, frontRightPanel, frontFrontPanel, frontTopPanel, frontBottomPanel,
-          sideLeftPanel, sideRightPanel, sideBackPanel, sideTopPanel, sideBottomPanel
-        ];
-        panels.forEach(panel => {
-          const edges = new THREE.EdgesGeometry(panel.geometry);
-          const edgeLine = new THREE.LineSegments(
-            edges,
-            new THREE.LineBasicMaterial({ color: 0x666666, opacity: 0.3, transparent: true })
-          );
-          panel.add(edgeLine);
-        });
-        
-        // Selection highlight
+        // Selection highlight for whole corner frame
         if (isSelected) {
           const highlightMat = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 3 });
+          const highlight100Geo = new THREE.BoxGeometry(arm100Width + 1, height + 1, depth + 1);
+          const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
+          const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
+          highlight100.position.set(frame.x + arm100Width/2, height/2, depth/2);
+          cornerGroup.add(highlight100);
           
-          // Front arm highlight
-          const frontHighlightGeo = new THREE.BoxGeometry(armWidth + 1, height + 1, armDepth + 1);
-          const frontHighlightEdges = new THREE.EdgesGeometry(frontHighlightGeo);
-          const frontHighlight = new THREE.LineSegments(frontHighlightEdges, highlightMat);
-          frontHighlight.position.set(frame.x + armWidth/2, height/2, armDepth/2);
-          cornerGroup.add(frontHighlight);
-          
-          // Side arm highlight
-          const sideHighlightGeo = new THREE.BoxGeometry(armDepth + 1, height + 1, armWidth + 1);
-          const sideHighlightEdges = new THREE.EdgesGeometry(sideHighlightGeo);
-          const sideHighlight = new THREE.LineSegments(sideHighlightEdges, highlightMat);
-          sideHighlight.position.set(frame.x + armDepth/2, height/2, -armWidth/2);
-          cornerGroup.add(sideHighlight);
+          const highlight50Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm50Width + 1);
+          const highlight50Edges = new THREE.EdgesGeometry(highlight50Geo);
+          const highlight50 = new THREE.LineSegments(highlight50Edges, highlightMat);
+          highlight50.position.set(frame.x + depth/2, height/2, -arm50Width/2);
+          cornerGroup.add(highlight50);
         }
         
         // Hide corner frame if it's being dragged
@@ -798,6 +688,7 @@ export default function Scene3D({
         
         frameGroup.add(cornerGroup);
 
+        // Simple L-shaped shelves for the corner frame
         const frameInteriors = interiors.filter(i => i.frameId === frame.id);
         frameInteriors.forEach(interior => {
           const interiorMat = new THREE.MeshStandardMaterial({ 
@@ -806,32 +697,24 @@ export default function Scene3D({
           });
           
           if (interior.kind === 'shelf') {
-            // L-shaped shelf using simple boxes for each arm (no overlap at corner)
-            const shelfThickness = 2;
+            const shelfThickness = 1.8;
             
-            // Front arm shelf: sits within x∈[frame.x, frame.x+armWidth], z∈[0, armDepth]
-            const frontShelfGeo = new THREE.BoxGeometry(armWidth, shelfThickness, armDepth);
-            const frontShelfMesh = new THREE.Mesh(frontShelfGeo, interiorMat);
-            frontShelfMesh.position.set(
-              frame.x + armWidth / 2,
-              interior.y,
-              armDepth / 2
-            );
-            frontShelfMesh.castShadow = true;
-            frontShelfMesh.receiveShadow = true;
-            frameGroup.add(frontShelfMesh);
+            // 100cm arm shelf
+            const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
+            const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
+            shelf100Mesh.position.set(frame.x + arm100Width/2, interior.y, 0);
+            shelf100Mesh.castShadow = true;
+            shelf100Mesh.receiveShadow = true;
+            frameGroup.add(shelf100Mesh);
             
-            // Side arm shelf: sits within x∈[frame.x, frame.x+armDepth], z∈[-armWidth, 0]
-            const sideShelfGeo = new THREE.BoxGeometry(armDepth, shelfThickness, armWidth);
-            const sideShelfMesh = new THREE.Mesh(sideShelfGeo, interiorMat);
-            sideShelfMesh.position.set(
-              frame.x + armDepth / 2,
-              interior.y,
-              -armWidth / 2
-            );
-            sideShelfMesh.castShadow = true;
-            sideShelfMesh.receiveShadow = true;
-            frameGroup.add(sideShelfMesh);
+            // 50cm arm shelf (rotated and positioned)
+            const shelf50Geo = new THREE.BoxGeometry(arm50Width - 5, shelfThickness, depth - 5);
+            const shelf50Mesh = new THREE.Mesh(shelf50Geo, interiorMat);
+            shelf50Mesh.rotation.y = -Math.PI / 2;
+            shelf50Mesh.position.set(frame.x + depth/2, interior.y, -arm50Width/2);
+            shelf50Mesh.castShadow = true;
+            shelf50Mesh.receiveShadow = true;
+            frameGroup.add(shelf50Mesh);
           }
         });
       }
