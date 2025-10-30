@@ -654,9 +654,51 @@ export default function Scene3D({
         const cornerGroup = new THREE.Group();
         cornerGroup.userData.frameId = frame.id;
         
-        // === BLUE: 50cm FRAME on LEFT, facing front ===
-        const arm50 = createRealisticFrame(arm50Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm50`);
-        cornerGroup.add(arm50);
+        // === BLUE: 50cm FRAME on LEFT with custom right panel depth ===
+        const arm50Group = new THREE.Group();
+        const rightPanelDepth = 35; // Right side is 35cm deep
+        
+        // Top panel
+        const topGeo = new THREE.BoxGeometry(arm50Width, panelThickness, depth);
+        const topMesh = new THREE.Mesh(topGeo, outerMat);
+        topMesh.position.set(frame.x + arm50Width/2, height - panelThickness/2, 0);
+        topMesh.castShadow = true;
+        topMesh.receiveShadow = true;
+        arm50Group.add(topMesh);
+        
+        // Bottom panel
+        const bottomGeo = new THREE.BoxGeometry(arm50Width, panelThickness, depth);
+        const bottomMesh = new THREE.Mesh(bottomGeo, outerMat);
+        bottomMesh.position.set(frame.x + arm50Width/2, panelThickness/2, 0);
+        bottomMesh.castShadow = true;
+        bottomMesh.receiveShadow = true;
+        arm50Group.add(bottomMesh);
+        
+        // Left panel (back)
+        const leftGeo = new THREE.BoxGeometry(panelThickness, height, depth);
+        const leftMesh = new THREE.Mesh(leftGeo, outerMat);
+        leftMesh.position.set(frame.x + panelThickness/2, height/2, 0);
+        leftMesh.castShadow = true;
+        leftMesh.receiveShadow = true;
+        arm50Group.add(leftMesh);
+        
+        // Right panel (35cm deep) - positioned to align with corner
+        const rightGeo = new THREE.BoxGeometry(panelThickness, height, rightPanelDepth);
+        const rightMesh = new THREE.Mesh(rightGeo, outerMat);
+        rightMesh.position.set(frame.x + arm50Width - panelThickness/2, height/2, -depth/2 + rightPanelDepth/2);
+        rightMesh.castShadow = true;
+        rightMesh.receiveShadow = true;
+        arm50Group.add(rightMesh);
+        
+        // Inner back panel for 50cm frame
+        const innerBackGeo = new THREE.BoxGeometry(arm50Width - 2*panelThickness, height - 2*panelThickness, panelThickness);
+        const innerBackMesh = new THREE.Mesh(innerBackGeo, innerMat);
+        innerBackMesh.position.set(frame.x + arm50Width/2, height/2, -depth/2 + panelThickness/2);
+        innerBackMesh.castShadow = true;
+        innerBackMesh.receiveShadow = true;
+        arm50Group.add(innerBackMesh);
+        
+        cornerGroup.add(arm50Group);
         
         // === RED: 100cm FRAME rotated, perpendicular to 50cm ===
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
