@@ -713,7 +713,7 @@ export default function Scene3D({
         
         const armRotationY = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
         const armPosX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-        const armPosZ = -depth/2 + 8; // Both corners pushed forward by 8cm
+        const armPosZ = -depth/2 + 8 + arm100Width/2; // Centered at correct Z position
         
         arm100.rotation.y = armRotationY;
         arm100.position.set(armPosX, 0, armPosZ);
