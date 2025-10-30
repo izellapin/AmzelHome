@@ -1,0 +1,28 @@
+Replit: frames in 3D look wrong and unrealistic — they appear as flat gray boxes stacked side by side without any visible structure or depth. The geometry doesn’t resemble real wardrobe frames (no side panels, top/bottom boards, thickness, or shadows between units).
+
+What to fix
+	1.	Frame geometry
+	•	Each frame must be constructed from six panels (left, right, top, bottom, back, optional plinth).
+	•	Panels have 1.8 cm thickness and should form a hollow box (not one filled cube).
+	•	Add a small shadow gap between neighboring frames (≈ 1 cm).
+	•	Frames must have proper interior depth (35 cm or 58 cm), so you can see inside from an angled view.
+	•	Add light bevel or rounded edges to remove the “cardboard” look.
+	2.	Materials
+	•	Use physically based materials (PBR): white #f4f4f4 roughness 0.4 metalness 0.05, beige #e0d4b8 roughness 0.5, gray #a6a6a6 roughness 0.5.
+	•	Apply a slightly different tone for interior panels to create visual depth (e.g. multiply color by 0.92).
+	•	Enable castShadow and receiveShadow for all panels.
+	3.	Lighting and shading
+	•	One soft directional light from top-right ([150, 300, 200], intensity 1.5, shadow 2048²).
+	•	Hemisphere light (0.5) + ambient light (0.25).
+	•	Tone mapping = ACESFilmic, output sRGB, use PCFSoftShadowMap.
+	4.	Spacing and placement
+	•	When adding frames, position them with a small gap instead of flush contact.
+	•	Frames must rest on floor (y = 0) and have consistent alignment in height and depth.
+	•	Camera auto-centers to fit all frames after each change.
+	5.	Visual result required
+	•	Frames must look like real IKEA PAX carcasses: visible side panels, top/bottom boards, slight inner shadow, distinguishable units.
+	•	When multiple frames are added, each is clearly separated and dimensional, not a continuous flat block.
+
+Prompt instruction for Replit
+
+The 3D frames currently render as solid gray blocks. Rebuild the frame mesh so it represents a real wardrobe carcass built from six panels (left/right/top/bottom/back) with 1.8 cm thickness and interior cavity. Add realistic PBR materials, enable soft shadows, bevel edges, and insert a 1 cm gap between units. Ensure lighting and camera framing show depth and spacing clearly.
