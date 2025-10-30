@@ -75,13 +75,38 @@ Amzel allows users to design custom PAX-style wardrobes through an interactive c
 
 ### 3D Visualization
 
-Built with Three.js:
-- Real-time preview of all frames, doors, and interiors
-- Realistic materials (matte frames, mirror doors, wood interiors)
-- Frame selection with blue outline highlight
-- Auto-adjusting camera based on total wardrobe width
-- Grid floor for scale reference
-- Soft shadows and lighting
+Built with React Three Fiber (R3F):
+- **Photorealistic rendering**: ACES Filmic tone mapping for cinematic quality
+- **Real-world scale**: 1 unit = 1cm for accurate proportions
+- **Advanced lighting**: Showroom-quality setup with:
+  - DirectionalLight from top-right with 2048 shadow map
+  - HemisphereLight for ambient fill
+  - Soft shadows on all meshes
+  - Daylight color temperature (≈5500K)
+- **PBR Materials**:
+  - White (#f4f4f4): roughness 0.4, metalness 0.05
+  - Beige (#e0d4b8): roughness 0.5
+  - Gray (#a6a6a6): roughness 0.5
+  - Mirror doors: metalness 1.0, roughness 0.05, envMapIntensity 1.5
+  - Glass doors: transmission 0.8, opacity 0.4 (meshPhysicalMaterial)
+- **Environment**:
+  - Procedural oak wood floor with grain patterns and subtle reflections
+  - Light gray wall (#d8d8d8)
+  - Apartment HDR environment for realistic ambient lighting
+- **Postprocessing effects**:
+  - SSAO (Screen Space Ambient Occlusion) for contact depth
+  - Bloom for reflective surfaces
+- **Smooth animations**:
+  - Frames slide in from above with fade-in effect
+  - Camera smoothly zooms to selected frames
+  - Soft blue outline glow on selection
+- **Camera controls**:
+  - Auto-framing based on total wardrobe width
+  - OrbitControls limited to front and upper angles
+  - No full 360° rotation (wall prevents back view)
+- **Accurate geometry**:
+  - All panels 1.8cm thick (realistic panel thickness)
+  - Correct frame dimensions (50/75/100cm widths, 201/236cm heights, 35/58cm depths)
 
 ### Validation Rules
 
@@ -93,7 +118,10 @@ Built with Three.js:
 ## Tech Stack
 
 - **Frontend**: React 18 + TypeScript
-- **3D Graphics**: Three.js
+- **3D Graphics**: React Three Fiber (@react-three/fiber v8.17)
+  - @react-three/drei v9.114 (helpers and abstractions)
+  - @react-three/postprocessing v2.16 (SSAO, Bloom)
+  - @react-spring/three v9.7 (smooth animations)
 - **Routing**: Wouter
 - **Forms**: React Hook Form + Zod validation
 - **UI Components**: Shadcn/ui + Radix UI  
@@ -147,7 +175,14 @@ The application follows an IKEA-inspired minimalist aesthetic:
 
 ✅ Complete PAX configurator with gated steps
 ✅ Regular and corner frame support
-✅ Three.js 3D visualization
+✅ **Photorealistic React Three Fiber 3D visualization** (IKEA PAX planner quality)
+  ✅ ACES Filmic tone mapping
+  ✅ Soft shadows with 2048 shadow map
+  ✅ SSAO and Bloom postprocessing
+  ✅ PBR materials (white, beige, gray, mirror, glass)
+  ✅ Procedural oak floor with reflections
+  ✅ Smooth animations (slide-in, fade-in, camera zoom)
+  ✅ Real-world scale (1 unit = 1cm)
 ✅ Interior component positioning
 ✅ Real-time pricing
 ✅ Shopping cart integration
@@ -155,9 +190,10 @@ The application follows an IKEA-inspired minimalist aesthetic:
 
 ## Future Enhancements
 
-- Upgrade to react-three-fiber + drei for improved 3D quality
-- IKEA-style UX flow (depth/height/color first, then width cards)
-- Enhanced 3D with SSAO, soft shadows, better materials
+- IKEA-style UX flow (depth/height/color first, then width cards with drag-and-drop placement)
 - Stripe payment integration
 - User accounts and saved configurations
 - Backend API for persistence
+- Enhanced interior editor with drag-and-drop Y-axis positioning
+- More interior component types (glass shelves, shoe racks, trouser hangers)
+- Handle visualization in 3D scene
