@@ -654,31 +654,34 @@ export default function Scene3D({
         const cornerGroup = new THREE.Group();
         cornerGroup.userData.frameId = frame.id;
         
-        //  === 100cm ARM (horizontal, extends along +Z) ===
-        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm100`);
-        cornerGroup.add(arm100);
-        
-        // === 50cm ARM (perpendicular, extends along -Z) ===
+        // === 50cm ARM facing front (horizontal along X-axis) ===
         const arm50 = createRealisticFrame(arm50Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm50`);
-        // Rotate 90 degrees and position perpendicular to the 100cm arm
-        arm50.rotation.y = -Math.PI / 2;
-        arm50.position.set(0, 0, -arm50Width/2 - depth/2);
         cornerGroup.add(arm50);
+        
+        // === 100cm ARM perpendicular to 50cm arm (extends backward along -Z) ===
+        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, frame.x, false, `${frame.id}-arm100`);
+        // Rotate 90 degrees and position perpendicular
+        arm100.rotation.y = -Math.PI / 2;
+        arm100.position.set(arm50Width - depth, 0, -arm100Width/2 - depth/2);
+        cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
         if (isSelected) {
           const highlightMat = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 3 });
-          const highlight100Geo = new THREE.BoxGeometry(arm100Width + 1, height + 1, depth + 1);
-          const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
-          const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
-          highlight100.position.set(frame.x + arm100Width/2, height/2, depth/2);
-          cornerGroup.add(highlight100);
           
-          const highlight50Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm50Width + 1);
+          // Highlight for 50cm front-facing arm
+          const highlight50Geo = new THREE.BoxGeometry(arm50Width + 1, height + 1, depth + 1);
           const highlight50Edges = new THREE.EdgesGeometry(highlight50Geo);
           const highlight50 = new THREE.LineSegments(highlight50Edges, highlightMat);
-          highlight50.position.set(frame.x + depth/2, height/2, -arm50Width/2);
+          highlight50.position.set(frame.x + arm50Width/2, height/2, depth/2);
           cornerGroup.add(highlight50);
+          
+          // Highlight for 100cm perpendicular arm
+          const highlight100Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm100Width + 1);
+          const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
+          const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
+          highlight100.position.set(frame.x + arm50Width - depth/2, height/2, -arm100Width/2 - depth/2);
+          cornerGroup.add(highlight100);
         }
         
         // Hide corner frame if it's being dragged
@@ -699,22 +702,22 @@ export default function Scene3D({
           if (interior.kind === 'shelf') {
             const shelfThickness = 1.8;
             
-            // 100cm arm shelf
-            const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
-            const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
-            shelf100Mesh.position.set(frame.x + arm100Width/2, interior.y, 0);
-            shelf100Mesh.castShadow = true;
-            shelf100Mesh.receiveShadow = true;
-            frameGroup.add(shelf100Mesh);
-            
-            // 50cm arm shelf (rotated and positioned)
+            // 50cm arm shelf (front-facing)
             const shelf50Geo = new THREE.BoxGeometry(arm50Width - 5, shelfThickness, depth - 5);
             const shelf50Mesh = new THREE.Mesh(shelf50Geo, interiorMat);
-            shelf50Mesh.rotation.y = -Math.PI / 2;
-            shelf50Mesh.position.set(frame.x + depth/2, interior.y, -arm50Width/2);
+            shelf50Mesh.position.set(frame.x + arm50Width/2, interior.y, 0);
             shelf50Mesh.castShadow = true;
             shelf50Mesh.receiveShadow = true;
             frameGroup.add(shelf50Mesh);
+            
+            // 100cm arm shelf (perpendicular, rotated and positioned)
+            const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
+            const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
+            shelf100Mesh.rotation.y = -Math.PI / 2;
+            shelf100Mesh.position.set(frame.x + arm50Width - depth/2, interior.y, -arm100Width/2 - depth/2);
+            shelf100Mesh.castShadow = true;
+            shelf100Mesh.receiveShadow = true;
+            frameGroup.add(shelf100Mesh);
           }
         });
       }
