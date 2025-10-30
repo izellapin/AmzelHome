@@ -713,7 +713,10 @@ export default function Scene3D({
         
         const armRotationY = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
         const armPosX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-        const armPosZ = -depth/2 + 8 + arm100Width/2; // Centered at correct Z position
+        // createRealisticFrame builds from x=0 to x=width, center at x=width/2
+        // After rotation, this center shifts: right (+50 in Z), left (-50 in Z)
+        // Position so final center is at -depth/2 + 8 + 50
+        const armPosZ = -depth/2 + 8 + (isRightCorner ? 0 : arm100Width);
         
         arm100.rotation.y = armRotationY;
         arm100.position.set(armPosX, 0, armPosZ);
@@ -771,7 +774,8 @@ export default function Scene3D({
             const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
             shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
             const shelf100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-            const shelf100Z = -depth/2 + 8 + arm100Width/2;
+            // Match the arm100 positioning logic
+            const shelf100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
             shelf100Mesh.position.set(shelf100X, interior.y, shelf100Z);
             shelf100Mesh.castShadow = true;
             shelf100Mesh.receiveShadow = true;
