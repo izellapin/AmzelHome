@@ -84,6 +84,9 @@ export interface BuildState {
   handles: Handle[];
   interiors: InteriorItem[];
   totalWidthCm: number;
+  globalWidth: Width;
+  globalHeight: Height;
+  globalDepth: Depth;
 }
 
 export interface WardrobeConfiguration {

@@ -26,10 +26,49 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     handles: [],
     interiors: [],
     totalWidthCm: 0,
+    globalWidth: 100,
+    globalHeight: 236,
+    globalDepth: 58,
   });
 
   const [selectedFrameId, setSelectedFrameId] = useState<string | undefined>();
   const [selectedDoorId, setSelectedDoorId] = useState<string | undefined>();
+
+  const handleUpdateGlobalDimensions = (
+    width?: number,
+    height?: number,
+    depth?: number
+  ) => {
+    setBuildState(prev => {
+      const newWidth = width ?? prev.globalWidth;
+      const newHeight = height ?? prev.globalHeight;
+      const newDepth = depth ?? prev.globalDepth;
+
+      // Update all existing frames with new dimensions
+      let newX = 0;
+      const updatedFrames = prev.frames.map(frame => {
+        const updatedFrame = {
+          ...frame,
+          height: newHeight,
+          depth: newDepth,
+          x: newX,
+          ...(frame.type === 'regular' ? { width: newWidth } : {}),
+        } as Frame;
+        newX += frame.type === 'regular' ? newWidth : newDepth;
+        newX += 1; // Gap between frames
+        return updatedFrame;
+      });
+
+      return {
+        ...prev,
+        globalWidth: newWidth as any,
+        globalHeight: newHeight as any,
+        globalDepth: newDepth as any,
+        frames: updatedFrames,
+        totalWidthCm: calculateTotalWidth(updatedFrames),
+      };
+    });
+  };
 
   const handleAddFrame = (frame: Omit<Frame, 'id'>) => {
     const id = `frame-${Date.now()}`;
@@ -37,10 +76,14 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     // Calculate next available position
     const x = calculateTotalWidth(buildState.frames);
     
+    // Use global dimensions
     const newFrame: Frame = {
       ...frame,
       id,
       x,
+      width: frame.type === 'regular' ? buildState.globalWidth : undefined,
+      height: buildState.globalHeight,
+      depth: buildState.globalDepth,
     } as Frame;
 
     setBuildState(prev => ({
@@ -254,10 +297,14 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                     <FramesPanel
                       frames={buildState.frames}
                       selectedFrameId={selectedFrameId}
+                      globalWidth={buildState.globalWidth}
+                      globalHeight={buildState.globalHeight}
+                      globalDepth={buildState.globalDepth}
                       onAddFrame={handleAddFrame}
                       onRemoveFrame={handleRemoveFrame}
                       onSelectFrame={setSelectedFrameId}
                       onReorderFrames={handleReorderFrames}
+                      onUpdateGlobalDimensions={handleUpdateGlobalDimensions}
                     />
                   </TabsContent>
 
