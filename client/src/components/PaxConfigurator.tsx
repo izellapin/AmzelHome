@@ -71,6 +71,27 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     }
   };
 
+  const handleReorderFrames = (frameIds: string[]) => {
+    // Reorder frames based on the new order
+    const frameMap = new Map(buildState.frames.map(f => [f.id, f]));
+    const reorderedFrames = frameIds.map(id => frameMap.get(id)!).filter(Boolean);
+    
+    // Recalculate X positions from left to right
+    let newX = 0;
+    const framesWithNewPositions = reorderedFrames.map(f => {
+      const frame = { ...f, x: newX };
+      newX += f.type === 'regular' ? f.width : f.depth;
+      newX += 1; // Add 1cm gap between frames
+      return frame;
+    });
+    
+    setBuildState(prev => ({
+      ...prev,
+      frames: framesWithNewPositions,
+      totalWidthCm: calculateTotalWidth(framesWithNewPositions),
+    }));
+  };
+
   const handleAddDoor = (door: Omit<Door, 'id'>) => {
     const id = `door-${Date.now()}`;
     setBuildState(prev => ({
@@ -234,6 +255,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                       onAddFrame={handleAddFrame}
                       onRemoveFrame={handleRemoveFrame}
                       onSelectFrame={setSelectedFrameId}
+                      onReorderFrames={handleReorderFrames}
                     />
                   </TabsContent>
 

@@ -17,6 +17,7 @@ interface FramesPanelProps {
   onAddFrame: (frame: Omit<Frame, 'id'>, xPosition?: number) => void;
   onRemoveFrame: (frameId: string) => void;
   onSelectFrame: (frameId: string) => void;
+  onReorderFrames: (frameIds: string[]) => void;
 }
 
 export default function FramesPanel({
@@ -25,6 +26,7 @@ export default function FramesPanel({
   onAddFrame,
   onRemoveFrame,
   onSelectFrame,
+  onReorderFrames,
 }: FramesPanelProps) {
   const [regularWidth, setRegularWidth] = useState<Width>(100);
   const [cornerOrientation, setCornerOrientation] = useState<'left' | 'right'>('left');
@@ -32,6 +34,8 @@ export default function FramesPanel({
   const [depth, setDepth] = useState<Depth>(58);
   const [color, setColor] = useState<'white' | 'beige' | 'gray'>('white');
   const [xPosition, setXPosition] = useState<string>('');
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const regularPrice = FRAME_PRICES[regularWidth][height][depth];
   const cornerPrice = CORNER_FRAME_PRICES[height][depth];
@@ -69,6 +73,41 @@ export default function FramesPanel({
     const xPos = xPosition.trim() !== '' ? parseFloat(xPosition) : undefined;
     onAddFrame(frame, xPos);
     setXPosition(''); // Reset after adding
+  };
+
+  const handleDragStart = (index: number) => {
+    setDraggedIndex(index);
+  };
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    setDragOverIndex(index);
+  };
+
+  const handleDragLeave = () => {
+    setDragOverIndex(null);
+  };
+
+  const handleDrop = (e: React.DragEvent, dropIndex: number) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === dropIndex) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
+    const reorderedFrames = [...frames];
+    const [draggedFrame] = reorderedFrames.splice(draggedIndex, 1);
+    reorderedFrames.splice(dropIndex, 0, draggedFrame);
+
+    onReorderFrames(reorderedFrames.map(f => f.id));
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null);
+    setDragOverIndex(null);
   };
 
   return (
@@ -287,13 +326,26 @@ export default function FramesPanel({
         <Card>
           <CardHeader>
             <CardTitle>Current Frames ({frames.length})</CardTitle>
+            <p className="text-xs text-muted-foreground mt-1">
+              Drag to reorder
+            </p>
           </CardHeader>
           <CardContent className="space-y-2">
             {frames.map((frame, idx) => (
               <div
                 key={frame.id}
-                className={`flex items-center justify-between p-3 border rounded-lg cursor-pointer hover-elevate ${
+                draggable
+                onDragStart={() => handleDragStart(idx)}
+                onDragOver={(e) => handleDragOver(e, idx)}
+                onDragLeave={handleDragLeave}
+                onDrop={(e) => handleDrop(e, idx)}
+                onDragEnd={handleDragEnd}
+                className={`flex items-center justify-between p-3 border rounded-lg cursor-move transition-all ${
                   selectedFrameId === frame.id ? 'border-primary bg-primary/5' : ''
+                } ${
+                  draggedIndex === idx ? 'opacity-50' : ''
+                } ${
+                  dragOverIndex === idx && draggedIndex !== idx ? 'border-primary border-2 bg-primary/10' : ''
                 }`}
                 onClick={() => onSelectFrame(frame.id)}
                 data-testid={`frame-item-${idx}`}
