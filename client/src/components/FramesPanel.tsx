@@ -14,7 +14,7 @@ import { canPlaceCornerFrame } from "@shared/buildState";
 interface FramesPanelProps {
   frames: Frame[];
   selectedFrameId?: string;
-  onAddFrame: (frame: Omit<Frame, 'id'>, xPosition?: number) => void;
+  onAddFrame: (frame: Omit<Frame, 'id'>) => void;
   onRemoveFrame: (frameId: string) => void;
   onSelectFrame: (frameId: string) => void;
   onReorderFrames: (frameIds: string[]) => void;
@@ -33,9 +33,6 @@ export default function FramesPanel({
   const [height, setHeight] = useState<Height>(236);
   const [depth, setDepth] = useState<Depth>(58);
   const [color, setColor] = useState<'white' | 'beige' | 'gray'>('white');
-  const [xPosition, setXPosition] = useState<string>('');
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const regularPrice = FRAME_PRICES[regularWidth][height][depth];
   const cornerPrice = CORNER_FRAME_PRICES[height][depth];
@@ -50,11 +47,9 @@ export default function FramesPanel({
       height,
       depth,
       color,
-      x: 0, // Will be overridden by actual position
+      x: 0, // Will be set automatically
     };
-    const xPos = xPosition.trim() !== '' ? parseFloat(xPosition) : undefined;
-    onAddFrame(frame, xPos);
-    setXPosition(''); // Reset after adding
+    onAddFrame(frame);
   };
 
   const handleAddCornerFrame = () => {
@@ -68,46 +63,9 @@ export default function FramesPanel({
       height,
       depth,
       color,
-      x: 0, // Will be overridden by actual position
+      x: 0, // Will be set automatically
     };
-    const xPos = xPosition.trim() !== '' ? parseFloat(xPosition) : undefined;
-    onAddFrame(frame, xPos);
-    setXPosition(''); // Reset after adding
-  };
-
-  const handleDragStart = (index: number) => {
-    setDraggedIndex(index);
-  };
-
-  const handleDragOver = (e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    setDragOverIndex(index);
-  };
-
-  const handleDragLeave = () => {
-    setDragOverIndex(null);
-  };
-
-  const handleDrop = (e: React.DragEvent, dropIndex: number) => {
-    e.preventDefault();
-    if (draggedIndex === null || draggedIndex === dropIndex) {
-      setDraggedIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
-
-    const reorderedFrames = [...frames];
-    const [draggedFrame] = reorderedFrames.splice(draggedIndex, 1);
-    reorderedFrames.splice(dropIndex, 0, draggedFrame);
-
-    onReorderFrames(reorderedFrames.map(f => f.id));
-    setDraggedIndex(null);
-    setDragOverIndex(null);
-  };
-
-  const handleDragEnd = () => {
-    setDraggedIndex(null);
-    setDragOverIndex(null);
+    onAddFrame(frame);
   };
 
   return (
@@ -191,23 +149,6 @@ export default function FramesPanel({
                 </RadioGroup>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="x-position">X Position (cm)</Label>
-                <Input
-                  id="x-position"
-                  type="number"
-                  placeholder="Auto (next available)"
-                  value={xPosition}
-                  onChange={(e) => setXPosition(e.target.value)}
-                  data-testid="input-x-position"
-                  min="0"
-                  step="1"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Leave empty to place next to existing frames
-                </p>
-              </div>
-
               <div className="flex justify-between items-center pt-4 border-t">
                 <span className="font-semibold">Price:</span>
                 <span className="text-lg font-bold" data-testid="text-regular-price">${regularPrice}</span>
@@ -287,23 +228,6 @@ export default function FramesPanel({
                 </RadioGroup>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="corner-x-position">X Position (cm)</Label>
-                <Input
-                  id="corner-x-position"
-                  type="number"
-                  placeholder="Auto (next available)"
-                  value={xPosition}
-                  onChange={(e) => setXPosition(e.target.value)}
-                  data-testid="input-corner-x-position"
-                  min="0"
-                  step="1"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Leave empty to place next to existing frames
-                </p>
-              </div>
-
               <div className="flex justify-between items-center pt-4 border-t">
                 <span className="font-semibold">Price:</span>
                 <span className="text-lg font-bold" data-testid="text-corner-price">${cornerPrice}</span>
@@ -327,25 +251,15 @@ export default function FramesPanel({
           <CardHeader>
             <CardTitle>Current Frames ({frames.length})</CardTitle>
             <p className="text-xs text-muted-foreground mt-1">
-              Drag to reorder
+              Drag frames in 3D preview to reposition
             </p>
           </CardHeader>
           <CardContent className="space-y-2">
             {frames.map((frame, idx) => (
               <div
                 key={frame.id}
-                draggable
-                onDragStart={() => handleDragStart(idx)}
-                onDragOver={(e) => handleDragOver(e, idx)}
-                onDragLeave={handleDragLeave}
-                onDrop={(e) => handleDrop(e, idx)}
-                onDragEnd={handleDragEnd}
-                className={`flex items-center justify-between p-3 border rounded-lg cursor-move transition-all ${
+                className={`flex items-center justify-between p-3 border rounded-lg cursor-pointer transition-all hover-elevate ${
                   selectedFrameId === frame.id ? 'border-primary bg-primary/5' : ''
-                } ${
-                  draggedIndex === idx ? 'opacity-50' : ''
-                } ${
-                  dragOverIndex === idx && draggedIndex !== idx ? 'border-primary border-2 bg-primary/10' : ''
                 }`}
                 onClick={() => onSelectFrame(frame.id)}
                 data-testid={`frame-item-${idx}`}

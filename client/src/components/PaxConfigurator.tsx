@@ -31,11 +31,11 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   const [selectedFrameId, setSelectedFrameId] = useState<string | undefined>();
   const [selectedDoorId, setSelectedDoorId] = useState<string | undefined>();
 
-  const handleAddFrame = (frame: Omit<Frame, 'id'>, xPosition?: number) => {
+  const handleAddFrame = (frame: Omit<Frame, 'id'>) => {
     const id = `frame-${Date.now()}`;
     
-    // Use provided X position or calculate next available position
-    const x = xPosition !== undefined ? xPosition : calculateTotalWidth(buildState.frames);
+    // Calculate next available position
+    const x = calculateTotalWidth(buildState.frames);
     
     const newFrame: Frame = {
       ...frame,
@@ -49,6 +49,15 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       totalWidthCm: calculateTotalWidth([...prev.frames, newFrame]),
     }));
     setSelectedFrameId(id);
+  };
+
+  const handleUpdateFramePosition = (frameId: string, newX: number) => {
+    setBuildState(prev => ({
+      ...prev,
+      frames: prev.frames.map(f => 
+        f.id === frameId ? { ...f, x: newX } : f
+      ),
+    }));
   };
 
   const handleRemoveFrame = (frameId: string) => {
@@ -186,6 +195,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
             interiors={buildState.interiors}
             doors={buildState.doors}
             selectedFrameId={selectedFrameId}
+            onUpdateFramePosition={handleUpdateFramePosition}
+            onSelectFrame={setSelectedFrameId}
           />
         </div>
 

@@ -8,9 +8,18 @@ interface Scene3DProps {
   interiors: InteriorItem[];
   doors: Door[];
   selectedFrameId?: string;
+  onUpdateFramePosition?: (frameId: string, newX: number) => void;
+  onSelectFrame?: (frameId: string) => void;
 }
 
-export default function Scene3D({ frames, interiors, doors, selectedFrameId }: Scene3DProps) {
+export default function Scene3D({ 
+  frames, 
+  interiors, 
+  doors, 
+  selectedFrameId,
+  onUpdateFramePosition,
+  onSelectFrame 
+}: Scene3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{
     scene: THREE.Scene;
@@ -19,6 +28,18 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     frameGroup: THREE.Group;
     controls: OrbitControls;
   } | null>(null);
+  
+  const dragStateRef = useRef<{
+    isDragging: boolean;
+    draggedFrameId: string | null;
+    dragStartX: number;
+    frameStartX: number;
+  }>({
+    isDragging: false,
+    draggedFrameId: null,
+    dragStartX: 0,
+    frameStartX: 0,
+  });
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -95,6 +116,95 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
 
     sceneRef.current = { scene, camera, renderer, frameGroup, controls };
 
+    // Raycaster for drag-and-drop
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // XZ plane at y=0
+    const planeIntersectPoint = new THREE.Vector3();
+
+    const getMousePosition = (event: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    };
+
+    const findFrameUnderMouse = (): string | null => {
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(frameGroup.children, true);
+      
+      for (const intersect of intersects) {
+        let obj: THREE.Object3D | null = intersect.object;
+        while (obj) {
+          if (obj.userData.frameId) {
+            return obj.userData.frameId;
+          }
+          obj = obj.parent;
+        }
+      }
+      return null;
+    };
+
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return; // Only left mouse button
+      
+      getMousePosition(event);
+      const frameId = findFrameUnderMouse();
+      
+      if (frameId && onSelectFrame) {
+        onSelectFrame(frameId);
+        
+        // Start drag
+        raycaster.setFromCamera(mouse, camera);
+        raycaster.ray.intersectPlane(plane, planeIntersectPoint);
+        
+        const frame = frames.find(f => f.id === frameId);
+        if (frame) {
+          dragStateRef.current = {
+            isDragging: true,
+            draggedFrameId: frameId,
+            dragStartX: planeIntersectPoint.x,
+            frameStartX: frame.x,
+          };
+          controls.enabled = false; // Disable orbit controls while dragging
+          renderer.domElement.style.cursor = 'grabbing';
+        }
+      }
+    };
+
+    const onMouseMove = (event: MouseEvent) => {
+      getMousePosition(event);
+      
+      if (dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId) {
+        raycaster.setFromCamera(mouse, camera);
+        raycaster.ray.intersectPlane(plane, planeIntersectPoint);
+        
+        const deltaX = planeIntersectPoint.x - dragStateRef.current.dragStartX;
+        const newX = Math.max(0, dragStateRef.current.frameStartX + deltaX);
+        
+        if (onUpdateFramePosition) {
+          onUpdateFramePosition(dragStateRef.current.draggedFrameId, newX);
+        }
+      } else {
+        // Update cursor when hovering over frames
+        const frameId = findFrameUnderMouse();
+        renderer.domElement.style.cursor = frameId ? 'grab' : 'default';
+      }
+    };
+
+    const onMouseUp = () => {
+      if (dragStateRef.current.isDragging) {
+        dragStateRef.current.isDragging = false;
+        dragStateRef.current.draggedFrameId = null;
+        controls.enabled = true; // Re-enable orbit controls
+        renderer.domElement.style.cursor = 'default';
+      }
+    };
+
+    renderer.domElement.addEventListener('mousedown', onMouseDown);
+    renderer.domElement.addEventListener('mousemove', onMouseMove);
+    renderer.domElement.addEventListener('mouseup', onMouseUp);
+    renderer.domElement.addEventListener('mouseleave', onMouseUp);
+
     const animate = () => {
       requestAnimationFrame(animate);
       controls.update(); // Update controls for damping
@@ -114,13 +224,17 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      renderer.domElement.removeEventListener('mousedown', onMouseDown);
+      renderer.domElement.removeEventListener('mousemove', onMouseMove);
+      renderer.domElement.removeEventListener('mouseup', onMouseUp);
+      renderer.domElement.removeEventListener('mouseleave', onMouseUp);
       controls.dispose();
       if (containerRef.current && renderer.domElement) {
         containerRef.current.removeChild(renderer.domElement);
       }
       renderer.dispose();
     };
-  }, []);
+  }, [frames, onSelectFrame, onUpdateFramePosition]);
 
   // Create realistic hollow wardrobe frame from individual panels
   const createRealisticFrame = (
@@ -129,10 +243,12 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     depth: number,
     color: string,
     x: number,
-    isSelected: boolean
+    isSelected: boolean,
+    frameId: string
   ): THREE.Group => {
     const panelThickness = 1.8;
     const group = new THREE.Group();
+    group.userData.frameId = frameId; // Add frame ID for raycasting
 
     // PBR color definitions
     const colorDefs: Record<string, { outer: number; inner: number; roughness: number }> = {
@@ -259,7 +375,8 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
           frame.depth,
           frame.color,
           frame.x,
-          isSelected
+          isSelected,
+          frame.id
         );
         frameGroup.add(frameGroup3D);
 
@@ -371,12 +488,14 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
         leftLegMesh.position.set(frame.x + depth / 2, height / 2, depth / 2);
         leftLegMesh.castShadow = true;
         leftLegMesh.receiveShadow = true;
+        leftLegMesh.userData.frameId = frame.id; // Add frame ID for raycasting
         
         const rightLegGeo = new THREE.BoxGeometry(depth, height, depth);
         const rightLegMesh = new THREE.Mesh(rightLegGeo, material);
         rightLegMesh.position.set(frame.x + depth / 2, height / 2, -depth / 2);
         rightLegMesh.castShadow = true;
         rightLegMesh.receiveShadow = true;
+        rightLegMesh.userData.frameId = frame.id; // Add frame ID for raycasting
         
         if (isSelected) {
           const edges1 = new THREE.EdgesGeometry(leftLegGeo);
