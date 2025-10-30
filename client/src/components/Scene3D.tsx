@@ -40,13 +40,14 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     containerRef.current.appendChild(renderer.domElement);
 
-    // Improved lighting setup
+    // Professional lighting setup
     const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
     scene.add(hemisphereLight);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.25);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
     scene.add(ambientLight);
 
+    // Main directional light with soft shadows
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
     dirLight.position.set(150, 300, 200);
     dirLight.castShadow = true;
@@ -61,9 +62,14 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     dirLight.shadow.bias = -0.0001;
     scene.add(dirLight);
 
+    // Fill light from opposite side
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.4);
+    fillLight.position.set(-100, 200, -100);
+    scene.add(fillLight);
+
     // Floor to receive shadows
     const floorGeo = new THREE.PlaneGeometry(1000, 1000);
-    const floorMat = new THREE.ShadowMaterial({ opacity: 0.1 });
+    const floorMat = new THREE.ShadowMaterial({ opacity: 0.15 });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -102,8 +108,8 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     };
   }, []);
 
-  // Function to create a realistic hollow frame from 6 panels
-  const createFramePanels = (
+  // Create realistic hollow wardrobe frame from individual panels
+  const createRealisticFrame = (
     width: number,
     height: number,
     depth: number,
@@ -111,105 +117,108 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     x: number,
     isSelected: boolean
   ): THREE.Group => {
-    const panelThickness = 1.8; // 1.8 cm thickness for all panels
-    
-    // Color mapping with PBR values
-    const colorMap: Record<string, { hex: number; roughness: number; metalness: number }> = {
-      white: { hex: 0xf4f4f4, roughness: 0.4, metalness: 0.05 },
-      beige: { hex: 0xe0d4b8, roughness: 0.5, metalness: 0.05 },
-      gray: { hex: 0xa6a6a6, roughness: 0.5, metalness: 0.05 },
-    };
-
-    const frameColor = colorMap[color] || colorMap.white;
+    const panelThickness = 1.8;
     const group = new THREE.Group();
 
-    // Create materials
-    const outerMaterial = new THREE.MeshStandardMaterial({
-      color: frameColor.hex,
-      roughness: frameColor.roughness,
-      metalness: frameColor.metalness,
-    });
-
-    // Slightly darker for interior surfaces (multiply by 0.92)
-    const innerColor = new THREE.Color(frameColor.hex).multiplyScalar(0.92);
-    const innerMaterial = new THREE.MeshStandardMaterial({
-      color: innerColor,
-      roughness: frameColor.roughness,
-      metalness: frameColor.metalness,
-    });
-
-    // Helper to create beveled box with rounded edges
-    const createBeveledPanel = (w: number, h: number, d: number): THREE.BufferGeometry => {
-      const shape = new THREE.Shape();
-      const bevel = 0.2; // Small bevel for realistic edges
-      
-      shape.moveTo(-w/2 + bevel, -h/2);
-      shape.lineTo(w/2 - bevel, -h/2);
-      shape.quadraticCurveTo(w/2, -h/2, w/2, -h/2 + bevel);
-      shape.lineTo(w/2, h/2 - bevel);
-      shape.quadraticCurveTo(w/2, h/2, w/2 - bevel, h/2);
-      shape.lineTo(-w/2 + bevel, h/2);
-      shape.quadraticCurveTo(-w/2, h/2, -w/2, h/2 - bevel);
-      shape.lineTo(-w/2, -h/2 + bevel);
-      shape.quadraticCurveTo(-w/2, -h/2, -w/2 + bevel, -h/2);
-
-      return new THREE.ExtrudeGeometry(shape, {
-        depth: d,
-        bevelEnabled: false,
-      });
+    // PBR color definitions
+    const colorDefs: Record<string, { outer: number; inner: number; roughness: number }> = {
+      white: { outer: 0xf4f4f4, inner: 0xe1e1e1, roughness: 0.4 },
+      beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
+      gray: { outer: 0xa6a6a6, inner: 0x989898, roughness: 0.5 },
     };
 
-    // Left panel (side)
-    const leftGeo = createBeveledPanel(panelThickness, height, depth);
-    const leftPanel = new THREE.Mesh(leftGeo, [outerMaterial, innerMaterial]);
-    leftPanel.position.set(x, height / 2, 0);
-    leftPanel.rotation.y = Math.PI / 2;
+    const colorDef = colorDefs[color] || colorDefs.white;
+
+    // Outer material (visible surfaces)
+    const outerMat = new THREE.MeshStandardMaterial({
+      color: colorDef.outer,
+      roughness: colorDef.roughness,
+      metalness: 0.05,
+    });
+
+    // Inner material (interior surfaces - darker)
+    const innerMat = new THREE.MeshStandardMaterial({
+      color: colorDef.inner,
+      roughness: colorDef.roughness,
+      metalness: 0.05,
+    });
+
+    // LEFT SIDE PANEL
+    const leftPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(panelThickness, height, depth),
+      [outerMat, outerMat, outerMat, outerMat, outerMat, innerMat]
+    );
+    leftPanel.position.set(x + panelThickness / 2, height / 2, 0);
     leftPanel.castShadow = true;
     leftPanel.receiveShadow = true;
     group.add(leftPanel);
 
-    // Right panel (side)
-    const rightGeo = createBeveledPanel(panelThickness, height, depth);
-    const rightPanel = new THREE.Mesh(rightGeo, [outerMaterial, innerMaterial]);
-    rightPanel.position.set(x + width, height / 2, 0);
-    rightPanel.rotation.y = Math.PI / 2;
+    // RIGHT SIDE PANEL
+    const rightPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(panelThickness, height, depth),
+      [outerMat, outerMat, outerMat, outerMat, innerMat, outerMat]
+    );
+    rightPanel.position.set(x + width - panelThickness / 2, height / 2, 0);
     rightPanel.castShadow = true;
     rightPanel.receiveShadow = true;
     group.add(rightPanel);
 
-    // Top panel
-    const topGeo = createBeveledPanel(width - 2 * panelThickness, panelThickness, depth);
-    const topPanel = new THREE.Mesh(topGeo, [outerMaterial, innerMaterial]);
+    // TOP PANEL
+    const topPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 2 * panelThickness, panelThickness, depth),
+      [outerMat, outerMat, outerMat, innerMat, outerMat, outerMat]
+    );
     topPanel.position.set(x + width / 2, height - panelThickness / 2, 0);
-    topPanel.rotation.x = Math.PI / 2;
     topPanel.castShadow = true;
     topPanel.receiveShadow = true;
     group.add(topPanel);
 
-    // Bottom panel
-    const bottomGeo = createBeveledPanel(width - 2 * panelThickness, panelThickness, depth);
-    const bottomPanel = new THREE.Mesh(bottomGeo, [outerMaterial, innerMaterial]);
+    // BOTTOM PANEL (PLINTH)
+    const bottomPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 2 * panelThickness, panelThickness, depth),
+      [outerMat, outerMat, outerMat, outerMat, outerMat, outerMat]
+    );
     bottomPanel.position.set(x + width / 2, panelThickness / 2, 0);
-    bottomPanel.rotation.x = Math.PI / 2;
     bottomPanel.castShadow = true;
     bottomPanel.receiveShadow = true;
     group.add(bottomPanel);
 
-    // Back panel
-    const backGeo = createBeveledPanel(width - 2 * panelThickness, height - 2 * panelThickness, panelThickness);
-    const backPanel = new THREE.Mesh(backGeo, [innerMaterial, innerMaterial]);
+    // BACK PANEL (thinner, interior surface)
+    const backPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 2 * panelThickness, height - 2 * panelThickness, panelThickness),
+      innerMat
+    );
     backPanel.position.set(x + width / 2, height / 2, -depth / 2 + panelThickness / 2);
     backPanel.castShadow = true;
     backPanel.receiveShadow = true;
     group.add(backPanel);
 
-    // Add blue outline if selected
+    // Add subtle edge lines for realism
+    const addEdges = (mesh: THREE.Mesh, color: number = 0x666666) => {
+      const edges = new THREE.EdgesGeometry(mesh.geometry);
+      const line = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color, opacity: 0.3, transparent: true })
+      );
+      mesh.add(line);
+    };
+
+    addEdges(leftPanel);
+    addEdges(rightPanel);
+    addEdges(topPanel);
+    addEdges(bottomPanel);
+    addEdges(backPanel, 0x555555);
+
+    // Selection highlight
     if (isSelected) {
-      const outlineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(width, height, depth));
-      const outlineMat = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 2 });
-      const outline = new THREE.LineSegments(outlineGeo, outlineMat);
-      outline.position.set(x + width / 2, height / 2, 0);
-      group.add(outline);
+      const highlightGeo = new THREE.BoxGeometry(width + 0.5, height + 0.5, depth + 0.5);
+      const highlightEdges = new THREE.EdgesGeometry(highlightGeo);
+      const highlightLine = new THREE.LineSegments(
+        highlightEdges,
+        new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 2 })
+      );
+      highlightLine.position.set(x + width / 2, height / 2, 0);
+      group.add(highlightLine);
     }
 
     return group;
@@ -232,7 +241,7 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
 
       if (frame.type === 'regular') {
         // Create realistic hollow frame
-        const frameGroup3D = createFramePanels(
+        const frameGroup3D = createRealisticFrame(
           frame.width,
           frame.height,
           frame.depth,
@@ -252,14 +261,14 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
           });
           
           if (interior.kind === 'shelf') {
-            const shelfGeo = new THREE.BoxGeometry(frame.width - 4, 2, frame.depth - 4);
+            const shelfGeo = new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5);
             const shelfMesh = new THREE.Mesh(shelfGeo, interiorMat);
             shelfMesh.position.set(currentX + frame.width / 2, interior.y, 0);
             shelfMesh.castShadow = true;
             shelfMesh.receiveShadow = true;
             frameGroup.add(shelfMesh);
           } else if (interior.kind === 'drawer') {
-            const drawerGeo = new THREE.BoxGeometry(frame.width - 4, 30, frame.depth - 4);
+            const drawerGeo = new THREE.BoxGeometry(frame.width - 5, 30, frame.depth - 5);
             const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
             drawerMesh.position.set(currentX + frame.width / 2, interior.y, 0);
             drawerMesh.castShadow = true;
@@ -310,17 +319,17 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
           } else {
             doorMat = new THREE.MeshStandardMaterial({ 
               color: doorColor,
-              roughness: 0.7,
-              metalness: 0.1 
+              roughness: 0.6,
+              metalness: 0.05 
             });
           }
           
-          const doorGeo = new THREE.BoxGeometry(frame.width, frame.height, 1);
+          const doorGeo = new THREE.BoxGeometry(frame.width, frame.height, 1.5);
           const doorMesh = new THREE.Mesh(doorGeo, doorMat);
           doorMesh.position.set(
             currentX + frame.width / 2,
             frame.height / 2,
-            frame.depth / 2 + 1
+            frame.depth / 2 + 1.5
           );
           doorMesh.castShadow = true;
           doorMesh.receiveShadow = true;
@@ -330,16 +339,17 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
         currentX += frame.width + frameGap;
 
       } else {
-        // Corner frame (keep existing implementation for now)
-        const colorMap = {
-          white: 0xf4f4f4,
-          beige: 0xe0d4b8,
-          gray: 0xa6a6a6,
+        // Corner frame
+        const colorDefs: Record<string, { outer: number; inner: number; roughness: number }> = {
+          white: { outer: 0xf4f4f4, inner: 0xe1e1e1, roughness: 0.4 },
+          beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
+          gray: { outer: 0xa6a6a6, inner: 0x989898, roughness: 0.5 },
         };
-        const frameColor = colorMap[frame.color];
+        const colorDef = colorDefs[frame.color] || colorDefs.white;
+        
         const material = new THREE.MeshStandardMaterial({ 
-          color: frameColor,
-          roughness: 0.5,
+          color: colorDef.outer,
+          roughness: colorDef.roughness,
           metalness: 0.05,
         });
 
@@ -403,18 +413,24 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
       }
     });
 
-    // Auto-adjust camera to fit all frames
+    // Better camera positioning
     const totalWidth = sortedFrames.reduce((sum, f) => {
       return sum + (f.type === 'regular' ? f.width : f.depth) + frameGap;
     }, 0);
     
-    if (sceneRef.current && totalWidth > 0) {
+    if (sceneRef.current && totalWidth > 0 && sortedFrames.length > 0) {
+      const avgHeight = sortedFrames.reduce((sum, f) => sum + f.height, 0) / sortedFrames.length;
+      const avgDepth = sortedFrames.reduce((sum, f) => sum + f.depth, 0) / sortedFrames.length;
+      
+      const distance = Math.max(totalWidth * 0.9, avgHeight * 1.2, 250);
+      const cameraHeight = avgHeight * 0.6;
+      
       sceneRef.current.camera.position.set(
         totalWidth / 2,
-        150,
-        Math.max(totalWidth * 1.2, 200)
+        cameraHeight,
+        distance
       );
-      sceneRef.current.camera.lookAt(totalWidth / 2, 100, 0);
+      sceneRef.current.camera.lookAt(totalWidth / 2, avgHeight / 2, 0);
     }
 
   }, [frames, interiors, doors, selectedFrameId]);
