@@ -660,12 +660,13 @@ export default function Scene3D({
         cornerGroup.add(arm50);
         
         // === 100cm FRAME on RIGHT side, facing LEFT (toward 50cm frame) ===
-        // Touching 50cm frame, right edge of 100cm aligns with back edge of 50cm (both at z=depth)
+        // The 100cm frame rotated -90° so it opens left, positioned to right of 50cm frame
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
-        // Rotate -90 degrees (clockwise from top) so opening faces left
         arm100.rotation.y = -Math.PI / 2;
-        // Position: touching right edge of 50cm, aligned so both backs are at z=depth
-        arm100.position.set(frame.x + arm50Width, 0, depth - arm100Width/2);
+        // Position so they touch: 100cm frame's left edge at 50cm frame's right edge
+        // After rotation, the frame extends in -Z direction from its position
+        // Place it so the back corner aligns: both backs at z=0
+        arm100.position.set(frame.x + arm50Width + depth, 0, -arm100Width/2);
         cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
@@ -683,7 +684,7 @@ export default function Scene3D({
           const highlight100Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm100Width + 1);
           const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
           const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
-          highlight100.position.set(frame.x + arm50Width + depth/2, height/2, depth - arm100Width/2);
+          highlight100.position.set(frame.x + arm50Width + depth/2, height/2, -arm100Width/2);
           cornerGroup.add(highlight100);
         }
         
@@ -717,7 +718,7 @@ export default function Scene3D({
             const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
             const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
             shelf100Mesh.rotation.y = -Math.PI / 2;
-            shelf100Mesh.position.set(frame.x + arm50Width + depth/2, interior.y, depth - arm100Width/2);
+            shelf100Mesh.position.set(frame.x + arm50Width + depth/2, interior.y, -arm100Width/2);
             shelf100Mesh.castShadow = true;
             shelf100Mesh.receiveShadow = true;
             frameGroup.add(shelf100Mesh);
