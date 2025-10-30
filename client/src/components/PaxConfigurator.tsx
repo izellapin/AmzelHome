@@ -51,15 +51,6 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     setSelectedFrameId(id);
   };
 
-  const handleUpdateFramePosition = (frameId: string, newX: number) => {
-    setBuildState(prev => ({
-      ...prev,
-      frames: prev.frames.map(f => 
-        f.id === frameId ? { ...f, x: newX } : f
-      ),
-    }));
-  };
-
   const handleRemoveFrame = (frameId: string) => {
     const updatedState = removeFrameCascade(buildState, frameId);
     let newX = 0;
@@ -195,7 +186,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
             interiors={buildState.interiors}
             doors={buildState.doors}
             selectedFrameId={selectedFrameId}
-            onUpdateFramePosition={handleUpdateFramePosition}
+            onReorderFrames={handleReorderFrames}
             onSelectFrame={setSelectedFrameId}
           />
         </div>

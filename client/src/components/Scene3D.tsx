@@ -8,7 +8,7 @@ interface Scene3DProps {
   interiors: InteriorItem[];
   doors: Door[];
   selectedFrameId?: string;
-  onUpdateFramePosition?: (frameId: string, newX: number) => void;
+  onReorderFrames?: (frameIds: string[]) => void;
   onSelectFrame?: (frameId: string) => void;
 }
 
@@ -17,7 +17,7 @@ export default function Scene3D({
   interiors, 
   doors, 
   selectedFrameId,
-  onUpdateFramePosition,
+  onReorderFrames,
   onSelectFrame 
 }: Scene3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -35,7 +35,7 @@ export default function Scene3D({
     draggedFrame: Frame | null;
     slots: { index: number; x: number; midpoint: number }[];
     currentSlotIndex: number;
-    ghostMesh: THREE.Group | null;
+    ghostMesh: THREE.Object3D | null;
   }>({
     isDragging: false,
     draggedFrameId: null,
@@ -168,22 +168,6 @@ export default function Scene3D({
         midpoint: 0
       });
       
-      // Slots between frames
-      let cumulativeX = 0;
-      otherFrames.forEach((frame, i) => {
-        const frameWidth = frame.type === 'regular' ? frame.width : frame.depth;
-        cumulativeX += (i > 0 ? GAP : 0) + (i > 0 ? (otherFrames[i-1].type === 'regular' ? otherFrames[i-1].width : otherFrames[i-1].depth) : 0);
-        
-        const nextX = cumulativeX + frameWidth + GAP;
-        const prevSlotX = slots[slots.length - 1].x;
-        
-        slots.push({
-          index: i + 1,
-          x: nextX,
-          midpoint: (prevSlotX + nextX) / 2
-        });
-      });
-      
       // Calculate cumulative positions correctly
       const recalculatedSlots: { index: number; x: number; midpoint: number }[] = [];
       let x = 0;
@@ -196,7 +180,8 @@ export default function Scene3D({
         });
         
         if (i < otherFrames.length) {
-          const frameWidth = otherFrames[i].type === 'regular' ? otherFrames[i].width : otherFrames[i].depth;
+          const frame = otherFrames[i];
+          const frameWidth = frame.type === 'regular' ? (frame as any).width : frame.depth;
           x += frameWidth + GAP;
         }
       }
@@ -254,30 +239,39 @@ export default function Scene3D({
         
         // Find nearest slot based on mouse position
         let nearestSlotIndex = 0;
+        let minDistance = Infinity;
+        
         for (let i = 0; i < slots.length; i++) {
-          if (i === slots.length - 1) {
+          const distance = Math.abs(mouseX - slots[i].x);
+          if (distance < minDistance) {
+            minDistance = distance;
             nearestSlotIndex = i;
-            break;
-          }
-          if (mouseX >= slots[i].x && mouseX < slots[i].midpoint) {
-            nearestSlotIndex = i;
-            break;
-          }
-          if (mouseX >= slots[i].midpoint && (i === slots.length - 1 || mouseX < slots[i + 1].midpoint)) {
-            nearestSlotIndex = i + 1;
-            break;
           }
         }
         
-        // Update current slot if changed
+        // Update current slot if changed, and reorder frames
         if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex) {
           dragStateRef.current.currentSlotIndex = nearestSlotIndex;
-        }
-        
-        // Update frame position to the slot position
-        const snappedX = slots[nearestSlotIndex].x;
-        if (onUpdateFramePosition) {
-          onUpdateFramePosition(dragStateRef.current.draggedFrameId, snappedX);
+          
+          // Build new frame order based on slot
+          const otherFrames = frames
+            .filter(f => f.id !== dragStateRef.current.draggedFrameId)
+            .sort((a, b) => a.x - b.x);
+          
+          const newFrameOrder: string[] = [];
+          for (let i = 0; i <= otherFrames.length; i++) {
+            if (i === nearestSlotIndex) {
+              newFrameOrder.push(dragStateRef.current.draggedFrameId!);
+            }
+            if (i < otherFrames.length) {
+              newFrameOrder.push(otherFrames[i].id);
+            }
+          }
+          
+          // Call onReorderFrames to update positions properly
+          if (onReorderFrames) {
+            onReorderFrames(newFrameOrder);
+          }
         }
         
         // Remove old ghost if exists
@@ -287,6 +281,8 @@ export default function Scene3D({
         
         // Create ghost preview at snap position
         const frame = dragStateRef.current.draggedFrame;
+        const snappedX = slots[nearestSlotIndex].x;
+        
         const ghostMaterial = new THREE.MeshBasicMaterial({
           color: 0x4ade80,
           transparent: true,
@@ -370,7 +366,7 @@ export default function Scene3D({
       }
       renderer.dispose();
     };
-  }, [frames, onSelectFrame, onUpdateFramePosition]);
+  }, [frames, onSelectFrame, onReorderFrames]);
 
   // Create realistic hollow wardrobe frame from individual panels
   const createRealisticFrame = (
