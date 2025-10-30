@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Frame, InteriorItem, Door } from "@shared/schema";
 
 interface Scene3DProps {
@@ -16,6 +17,7 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     camera: THREE.PerspectiveCamera;
     renderer: THREE.WebGLRenderer;
     frameGroup: THREE.Group;
+    controls: OrbitControls;
   } | null>(null);
 
   useEffect(() => {
@@ -81,10 +83,21 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     const frameGroup = new THREE.Group();
     scene.add(frameGroup);
 
-    sceneRef.current = { scene, camera, renderer, frameGroup };
+    // Add OrbitControls for camera interaction
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.minDistance = 50;
+    controls.maxDistance = 800;
+    controls.maxPolarAngle = Math.PI / 2; // Prevent camera from going below ground
+    controls.target.set(0, 100, 0);
+    controls.update();
+
+    sceneRef.current = { scene, camera, renderer, frameGroup, controls };
 
     const animate = () => {
       requestAnimationFrame(animate);
+      controls.update(); // Update controls for damping
       renderer.render(scene, camera);
     };
     animate();
@@ -101,6 +114,7 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      controls.dispose();
       if (containerRef.current && renderer.domElement) {
         containerRef.current.removeChild(renderer.domElement);
       }
@@ -430,7 +444,10 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
         cameraHeight,
         distance
       );
-      sceneRef.current.camera.lookAt(totalWidth / 2, avgHeight / 2, 0);
+      
+      // Update controls target to orbit around the center of the frames
+      sceneRef.current.controls.target.set(totalWidth / 2, avgHeight / 2, 0);
+      sceneRef.current.controls.update();
     }
 
   }, [frames, interiors, doors, selectedFrameId]);
