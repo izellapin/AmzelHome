@@ -1,4 +1,5 @@
 import type { BuildState, BuildStep, Frame, Door } from './schema';
+import { CORNER_FRAME_WIDTH } from './schema';
 
 export function canAccessStep(state: BuildState, step: BuildStep): boolean {
   switch (step) {
@@ -33,8 +34,12 @@ export function getStepDisabledReason(state: BuildState, step: BuildStep): strin
 export function calculateTotalWidth(frames: Frame[]): number {
   let total = 0;
   for (const frame of frames) {
-    // Both regular and corner frames have width property now
-    total += frame.width;
+    if (frame.type === 'regular') {
+      total += frame.width;
+    } else {
+      // Corner frames have fixed standard width
+      total += CORNER_FRAME_WIDTH;
+    }
   }
   return total;
 }

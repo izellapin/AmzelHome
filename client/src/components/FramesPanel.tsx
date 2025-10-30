@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Trash2, Info } from "lucide-react";
 import type { Frame, RegularFrame, CornerFrame, Width, Height, Depth } from "@shared/schema";
 import { FRAME_PRICES, CORNER_FRAME_PRICES } from "@shared/pricing";
+import { CORNER_FRAME_WIDTH } from "@shared/schema";
 import { canPlaceCornerFrame } from "@shared/buildState";
 
 interface FramesPanelProps {
@@ -34,7 +35,6 @@ export default function FramesPanel({
   onUpdateGlobalDimensions,
 }: FramesPanelProps) {
   const [regularWidth, setRegularWidth] = useState<Width>(100);
-  const [cornerWidth, setCornerWidth] = useState<Width>(100);
   const [cornerOrientation, setCornerOrientation] = useState<'left' | 'right'>('left');
   const [color, setColor] = useState<'white' | 'beige' | 'gray'>('white');
 
@@ -64,7 +64,6 @@ export default function FramesPanel({
     const frame: Omit<CornerFrame, 'id'> = {
       type: 'corner',
       orientation: cornerOrientation,
-      width: cornerWidth,
       height: globalHeight,
       depth: globalDepth,
       color,
@@ -202,25 +201,13 @@ export default function FramesPanel({
             </TabsContent>
 
             <TabsContent value="corner" className="space-y-4 mt-4">
-              <div className="space-y-2">
-                <Label>Width</Label>
-                <RadioGroup 
-                  value={cornerWidth.toString()} 
-                  onValueChange={(v) => setCornerWidth(Number(v) as Width)}
-                >
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="50" id="corner-width-50" data-testid="radio-corner-width-50" />
-                    <Label htmlFor="corner-width-50">50 cm (19 5/8")</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="75" id="corner-width-75" data-testid="radio-corner-width-75" />
-                    <Label htmlFor="corner-width-75">75 cm (29 1/2")</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="100" id="corner-width-100" data-testid="radio-corner-width-100" />
-                    <Label htmlFor="corner-width-100">100 cm (39 3/8")</Label>
-                  </div>
-                </RadioGroup>
+              <div className="p-3 bg-muted/50 rounded-md mb-4">
+                <div className="flex items-start gap-2">
+                  <Info className="h-4 w-4 mt-0.5 text-muted-foreground flex-shrink-0" />
+                  <p className="text-xs text-muted-foreground">
+                    Corner frames have a standard width of {CORNER_FRAME_WIDTH}cm (39 3/8")
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -262,7 +249,7 @@ export default function FramesPanel({
               <div className="p-3 bg-muted/50 rounded-md space-y-1">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Dimensions:</span>
-                  <span className="font-mono">{cornerWidth}×{globalHeight}×{globalDepth}cm</span>
+                  <span className="font-mono">{CORNER_FRAME_WIDTH}×{globalHeight}×{globalDepth}cm</span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-border/50">
                   <span className="font-semibold">Price:</span>

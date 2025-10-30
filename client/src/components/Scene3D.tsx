@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Frame, InteriorItem, Door } from "@shared/schema";
+import { CORNER_FRAME_WIDTH } from "@shared/schema";
 
 interface Scene3DProps {
   frames: Frame[];
@@ -10,6 +11,15 @@ interface Scene3DProps {
   selectedFrameId?: string;
   onReorderFrames?: (frameIds: string[]) => void;
   onSelectFrame?: (frameId: string) => void;
+}
+
+// Helper function to get frame width
+function getFrameWidth(frame: Frame): number {
+  if (frame.type === 'regular') {
+    return frame.width;
+  } else {
+    return CORNER_FRAME_WIDTH;
+  }
 }
 
 export default function Scene3D({ 
@@ -182,8 +192,8 @@ export default function Scene3D({
         
         if (i < otherFrames.length) {
           const frame = otherFrames[i];
-          // Both regular and corner frames have width property now, frames are flush
-          x += frame.width;
+          // Get width based on frame type (regular has width property, corner uses constant)
+          x += getFrameWidth(frame);
         }
       }
       
@@ -271,8 +281,8 @@ export default function Scene3D({
             wireframe: false
           });
           
-          // Both regular and corner frames have width property now
-          const frameWidth = frame.width;
+          // Get width based on frame type
+          const frameWidth = getFrameWidth(frame);
           const frameHeight = frame.height;
           const frameDepth = frame.depth;
           
@@ -596,10 +606,11 @@ export default function Scene3D({
             });
           }
           
-          const doorGeo = new THREE.BoxGeometry(frame.width, frame.height, 1.5);
+          const frameWidth = getFrameWidth(frame);
+          const doorGeo = new THREE.BoxGeometry(frameWidth, frame.height, 1.5);
           const doorMesh = new THREE.Mesh(doorGeo, doorMat);
           doorMesh.position.set(
-            frame.x + frame.width / 2,
+            frame.x + frameWidth / 2,
             frame.height / 2,
             frame.depth / 2 + 1.5
           );
@@ -620,8 +631,8 @@ export default function Scene3D({
         
         const panelThickness = 1.8;
         // Corner frame: each arm is armWidth wide and armDepth deep
-        // armWidth comes from frame's width property
-        const armWidth = frame.width;
+        // armWidth comes from the standard corner frame width
+        const armWidth = CORNER_FRAME_WIDTH;
         const armDepth = frame.depth;
         const height = frame.height;
         
@@ -838,7 +849,7 @@ export default function Scene3D({
     if (sceneRef.current && sortedFrames.length > 0 && !dragStateRef.current.isDragging) {
       // Find the rightmost position to determine total width
       const maxX = Math.max(...sortedFrames.map(f => {
-        return f.x + (f.type === 'regular' ? f.width : f.depth);
+        return f.x + getFrameWidth(f);
       }));
       const totalWidth = maxX;
       
