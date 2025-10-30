@@ -94,15 +94,17 @@ export default function Scene3D({
     fillLight.position.set(-100, 200, -100);
     scene.add(fillLight);
 
-    // Floor to receive shadows
-    const floorGeo = new THREE.PlaneGeometry(1000, 1000);
+    // Floor to receive shadows - much bigger to accommodate many frames
+    const floorGeo = new THREE.PlaneGeometry(3000, 3000);
     const floorMat = new THREE.ShadowMaterial({ opacity: 0.15 });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const gridHelper = new THREE.GridHelper(500, 50, 0xcccccc, 0xeeeeee);
+    // Larger grid positioned to start from corner
+    const gridHelper = new THREE.GridHelper(3000, 100, 0xcccccc, 0xeeeeee);
+    gridHelper.position.set(1500, 0, 0); // Offset to start from corner
     scene.add(gridHelper);
 
     const frameGroup = new THREE.Group();
@@ -384,9 +386,9 @@ export default function Scene3D({
     const group = new THREE.Group();
     group.userData.frameId = frameId; // Add frame ID for raycasting
 
-    // PBR color definitions
+    // PBR color definitions - pure white for white frames
     const colorDefs: Record<string, { outer: number; inner: number; roughness: number }> = {
-      white: { outer: 0xf4f4f4, inner: 0xe1e1e1, roughness: 0.4 },
+      white: { outer: 0xffffff, inner: 0xf5f5f5, roughness: 0.4 },
       beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
       gray: { outer: 0xa6a6a6, inner: 0x989898, roughness: 0.5 },
     };
@@ -607,56 +609,156 @@ export default function Scene3D({
         });
 
       } else {
-        // Corner frame
+        // L-shaped Corner frame - hollow panel construction like IKEA PAX corner unit
         const colorDefs: Record<string, { outer: number; inner: number; roughness: number }> = {
-          white: { outer: 0xf4f4f4, inner: 0xe1e1e1, roughness: 0.4 },
+          white: { outer: 0xffffff, inner: 0xf5f5f5, roughness: 0.4 },
           beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
           gray: { outer: 0xa6a6a6, inner: 0x989898, roughness: 0.5 },
         };
         const colorDef = colorDefs[frame.color] || colorDefs.white;
         
-        const material = new THREE.MeshStandardMaterial({ 
+        const panelThickness = 1.8;
+        const depth = frame.depth;
+        const height = frame.height;
+        
+        const outerMat = new THREE.MeshStandardMaterial({ 
           color: colorDef.outer,
           roughness: colorDef.roughness,
           metalness: 0.05,
         });
+        
+        const innerMat = new THREE.MeshStandardMaterial({ 
+          color: colorDef.inner,
+          roughness: colorDef.roughness,
+          metalness: 0.05,
+        });
 
-        const depth = frame.depth;
-        const height = frame.height;
+        const cornerGroup = new THREE.Group();
+        cornerGroup.userData.frameId = frame.id;
         
-        const leftLegGeo = new THREE.BoxGeometry(depth, height, depth);
-        const leftLegMesh = new THREE.Mesh(leftLegGeo, material);
-        leftLegMesh.position.set(frame.x + depth / 2, height / 2, depth / 2);
-        leftLegMesh.castShadow = true;
-        leftLegMesh.receiveShadow = true;
-        leftLegMesh.userData.frameId = frame.id; // Add frame ID for raycasting
+        // L-SHAPE FRONT ARM (extends forward along +Z axis)
+        // Left side panel of front arm
+        const frontLeftPanel = new THREE.Mesh(
+          new THREE.BoxGeometry(panelThickness, height, depth),
+          [outerMat, outerMat, outerMat, outerMat, outerMat, innerMat]
+        );
+        frontLeftPanel.position.set(frame.x + panelThickness / 2, height / 2, depth / 2);
+        frontLeftPanel.castShadow = true;
+        frontLeftPanel.receiveShadow = true;
+        cornerGroup.add(frontLeftPanel);
         
-        const rightLegGeo = new THREE.BoxGeometry(depth, height, depth);
-        const rightLegMesh = new THREE.Mesh(rightLegGeo, material);
-        rightLegMesh.position.set(frame.x + depth / 2, height / 2, -depth / 2);
-        rightLegMesh.castShadow = true;
-        rightLegMesh.receiveShadow = true;
-        rightLegMesh.userData.frameId = frame.id; // Add frame ID for raycasting
+        // Right side panel of front arm
+        const frontRightPanel = new THREE.Mesh(
+          new THREE.BoxGeometry(panelThickness, height, depth),
+          [outerMat, outerMat, outerMat, outerMat, innerMat, outerMat]
+        );
+        frontRightPanel.position.set(frame.x + depth - panelThickness / 2, height / 2, depth / 2);
+        frontRightPanel.castShadow = true;
+        frontRightPanel.receiveShadow = true;
+        cornerGroup.add(frontRightPanel);
         
+        // Front face panel of front arm (closes the exterior)
+        const frontFacePanel = new THREE.Mesh(
+          new THREE.BoxGeometry(depth - 2 * panelThickness, height, panelThickness),
+          outerMat
+        );
+        frontFacePanel.position.set(frame.x + depth / 2, height / 2, depth - panelThickness / 2);
+        frontFacePanel.castShadow = true;
+        frontFacePanel.receiveShadow = true;
+        cornerGroup.add(frontFacePanel);
+        
+        // L-SHAPE SIDE ARM (extends sideways along -Z axis, perpendicular)
+        // Back panel of side arm (exterior face)
+        const sideBackPanel = new THREE.Mesh(
+          new THREE.BoxGeometry(depth - 2 * panelThickness, height, panelThickness),
+          outerMat
+        );
+        sideBackPanel.position.set(frame.x + depth / 2, height / 2, -depth + panelThickness / 2);
+        sideBackPanel.castShadow = true;
+        sideBackPanel.receiveShadow = true;
+        cornerGroup.add(sideBackPanel);
+        
+        // Left side panel of side arm
+        const sideLeftPanel = new THREE.Mesh(
+          new THREE.BoxGeometry(panelThickness, height, depth - panelThickness),
+          [outerMat, innerMat, outerMat, outerMat, outerMat, outerMat]
+        );
+        sideLeftPanel.position.set(frame.x + panelThickness / 2, height / 2, -depth / 2 + panelThickness / 2);
+        sideLeftPanel.castShadow = true;
+        sideLeftPanel.receiveShadow = true;
+        cornerGroup.add(sideLeftPanel);
+        
+        // Right side panel of side arm (shared with front arm)
+        const sideRightPanel = new THREE.Mesh(
+          new THREE.BoxGeometry(panelThickness, height, depth - 2 * panelThickness),
+          [outerMat, outerMat, outerMat, outerMat, innerMat, outerMat]
+        );
+        sideRightPanel.position.set(frame.x + depth - panelThickness / 2, height / 2, -depth / 2);
+        sideRightPanel.castShadow = true;
+        sideRightPanel.receiveShadow = true;
+        cornerGroup.add(sideRightPanel);
+        
+        // Top panels - two separate rectangles forming L-shape (not overlapping)
+        // Top panel for front arm (full depth x depth)
+        const topPanelFront = new THREE.Mesh(
+          new THREE.BoxGeometry(depth, panelThickness, depth),
+          [outerMat, outerMat, outerMat, innerMat, outerMat, outerMat]
+        );
+        topPanelFront.position.set(frame.x + depth / 2, height - panelThickness / 2, depth / 2);
+        topPanelFront.castShadow = true;
+        topPanelFront.receiveShadow = true;
+        cornerGroup.add(topPanelFront);
+        
+        // Top panel for side arm (smaller, offset to avoid overlapping with front)
+        const topPanelSide = new THREE.Mesh(
+          new THREE.BoxGeometry(depth, panelThickness, depth - depth), // No side arm top panel to avoid square
+          [outerMat, outerMat, outerMat, innerMat, outerMat, outerMat]
+        );
+        topPanelSide.position.set(frame.x + depth / 2, height - panelThickness / 2, -depth / 2);
+        topPanelSide.castShadow = true;
+        topPanelSide.receiveShadow = true;
+        // Don't add - creates square footprint
+        
+        // Bottom panels - two separate rectangles forming L-shape (not overlapping)
+        // Bottom panel for front arm (full depth x depth)
+        const bottomPanelFront = new THREE.Mesh(
+          new THREE.BoxGeometry(depth, panelThickness, depth),
+          outerMat
+        );
+        bottomPanelFront.position.set(frame.x + depth / 2, panelThickness / 2, depth / 2);
+        bottomPanelFront.castShadow = true;
+        bottomPanelFront.receiveShadow = true;
+        cornerGroup.add(bottomPanelFront);
+        
+        // Add edge lines for realism
+        [frontLeftPanel, frontRightPanel, frontFacePanel, sideBackPanel, sideLeftPanel, sideRightPanel, 
+         topPanelFront, bottomPanelFront].forEach(panel => {
+          const edges = new THREE.EdgesGeometry(panel.geometry);
+          const edgeLine = new THREE.LineSegments(
+            edges,
+            new THREE.LineBasicMaterial({ color: 0x666666, opacity: 0.3, transparent: true })
+          );
+          panel.add(edgeLine);
+        });
+        
+        // Selection highlight - blue outline around entire L-shape
         if (isSelected) {
-          const edges1 = new THREE.EdgesGeometry(leftLegGeo);
-          const lineMaterial = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 3 });
-          const outline1 = new THREE.LineSegments(edges1, lineMaterial);
-          leftLegMesh.add(outline1);
-          
-          const edges2 = new THREE.EdgesGeometry(rightLegGeo);
-          const outline2 = new THREE.LineSegments(edges2, lineMaterial);
-          rightLegMesh.add(outline2);
+          const highlightGeo = new THREE.BoxGeometry(depth + 0.5, height + 0.5, depth + 0.5);
+          const highlightEdges = new THREE.EdgesGeometry(highlightGeo);
+          const highlightLine = new THREE.LineSegments(
+            highlightEdges,
+            new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 3 })
+          );
+          highlightLine.position.set(frame.x + depth / 2, height / 2, 0);
+          cornerGroup.add(highlightLine);
         }
         
         // Hide corner frame if it's being dragged
         if (isDragging) {
-          leftLegMesh.visible = false;
-          rightLegMesh.visible = false;
+          cornerGroup.visible = false;
         }
         
-        frameGroup.add(leftLegMesh);
-        frameGroup.add(rightLegMesh);
+        frameGroup.add(cornerGroup);
 
         const frameInteriors = interiors.filter(i => i.frameId === frame.id);
         frameInteriors.forEach(interior => {
@@ -687,30 +789,34 @@ export default function Scene3D({
       }
     });
 
-    // Better camera positioning - calculate actual bounds of all frames
+    // Camera positioning - view from corner/left side like IKEA PAX planner
     if (sceneRef.current && sortedFrames.length > 0) {
-      // Find the leftmost and rightmost positions
-      const minX = Math.min(...sortedFrames.map(f => f.x));
+      // Find the rightmost position to determine total width
       const maxX = Math.max(...sortedFrames.map(f => {
         return f.x + (f.type === 'regular' ? f.width : f.depth);
       }));
-      const totalWidth = maxX - minX;
-      const centerX = (minX + maxX) / 2;
+      const totalWidth = maxX;
       
       const avgHeight = sortedFrames.reduce((sum, f) => sum + f.height, 0) / sortedFrames.length;
-      const avgDepth = sortedFrames.reduce((sum, f) => sum + f.depth, 0) / sortedFrames.length;
       
-      const distance = Math.max(totalWidth * 0.9, avgHeight * 1.2, 250);
+      // Position camera to view from left front corner
+      const distance = Math.max(totalWidth * 0.7, avgHeight * 1.1, 250);
       const cameraHeight = avgHeight * 0.6;
+      const cameraX = totalWidth * 0.35; // Slightly offset from left
       
       sceneRef.current.camera.position.set(
-        centerX,
+        cameraX,
         cameraHeight,
         distance
       );
       
-      // Update controls target to orbit around the center of the frames
-      sceneRef.current.controls.target.set(centerX, avgHeight / 2, 0);
+      // Target the center-left area of the wardrobe
+      sceneRef.current.controls.target.set(totalWidth * 0.4, avgHeight / 2, 0);
+      sceneRef.current.controls.update();
+    } else if (sceneRef.current && sortedFrames.length === 0) {
+      // No frames - reset to default corner view
+      sceneRef.current.camera.position.set(100, 100, 250);
+      sceneRef.current.controls.target.set(50, 100, 0);
       sceneRef.current.controls.update();
     }
 
