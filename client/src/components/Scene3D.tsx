@@ -32,13 +32,17 @@ export default function Scene3D({
   const dragStateRef = useRef<{
     isDragging: boolean;
     draggedFrameId: string | null;
-    dragStartX: number;
-    frameStartX: number;
+    draggedFrame: Frame | null;
+    slots: { index: number; x: number; midpoint: number }[];
+    currentSlotIndex: number;
+    ghostMesh: THREE.Group | null;
   }>({
     isDragging: false,
     draggedFrameId: null,
-    dragStartX: 0,
-    frameStartX: 0,
+    draggedFrame: null,
+    slots: [],
+    currentSlotIndex: 0,
+    ghostMesh: null,
   });
 
   useEffect(() => {
@@ -144,6 +148,71 @@ export default function Scene3D({
       return null;
     };
 
+    // Calculate valid slots for frame placement
+    const calculateSlots = (draggedFrameId: string) => {
+      const GAP = 1; // 1cm gap between frames
+      const draggedFrame = frames.find(f => f.id === draggedFrameId);
+      if (!draggedFrame) return [];
+      
+      // Get all frames except the dragged one, sorted by X
+      const otherFrames = frames
+        .filter(f => f.id !== draggedFrameId)
+        .sort((a, b) => a.x - b.x);
+      
+      const slots: { index: number; x: number; midpoint: number }[] = [];
+      
+      // Slot 0: Before all frames
+      slots.push({
+        index: 0,
+        x: 0,
+        midpoint: 0
+      });
+      
+      // Slots between frames
+      let cumulativeX = 0;
+      otherFrames.forEach((frame, i) => {
+        const frameWidth = frame.type === 'regular' ? frame.width : frame.depth;
+        cumulativeX += (i > 0 ? GAP : 0) + (i > 0 ? (otherFrames[i-1].type === 'regular' ? otherFrames[i-1].width : otherFrames[i-1].depth) : 0);
+        
+        const nextX = cumulativeX + frameWidth + GAP;
+        const prevSlotX = slots[slots.length - 1].x;
+        
+        slots.push({
+          index: i + 1,
+          x: nextX,
+          midpoint: (prevSlotX + nextX) / 2
+        });
+      });
+      
+      // Calculate cumulative positions correctly
+      const recalculatedSlots: { index: number; x: number; midpoint: number }[] = [];
+      let x = 0;
+      
+      for (let i = 0; i <= otherFrames.length; i++) {
+        recalculatedSlots.push({
+          index: i,
+          x: x,
+          midpoint: 0 // Will calculate after
+        });
+        
+        if (i < otherFrames.length) {
+          const frameWidth = otherFrames[i].type === 'regular' ? otherFrames[i].width : otherFrames[i].depth;
+          x += frameWidth + GAP;
+        }
+      }
+      
+      // Calculate midpoints
+      for (let i = 0; i < recalculatedSlots.length; i++) {
+        if (i === recalculatedSlots.length - 1) {
+          recalculatedSlots[i].midpoint = recalculatedSlots[i].x + 1000; // Far to the right
+        } else {
+          recalculatedSlots[i].midpoint = (recalculatedSlots[i].x + recalculatedSlots[i + 1].x) / 2;
+        }
+      }
+      
+      return recalculatedSlots;
+    };
+
     const onMouseDown = (event: MouseEvent) => {
       if (event.button !== 0) return; // Only left mouse button
       
@@ -153,17 +222,19 @@ export default function Scene3D({
       if (frameId && onSelectFrame) {
         onSelectFrame(frameId);
         
-        // Start drag
-        raycaster.setFromCamera(mouse, camera);
-        raycaster.ray.intersectPlane(plane, planeIntersectPoint);
-        
         const frame = frames.find(f => f.id === frameId);
         if (frame) {
+          // Calculate slots for drag
+          const slots = calculateSlots(frameId);
+          const currentIndex = frames.filter(f => f.id !== frameId).filter(f => f.x < frame.x).length;
+          
           dragStateRef.current = {
             isDragging: true,
             draggedFrameId: frameId,
-            dragStartX: planeIntersectPoint.x,
-            frameStartX: frame.x,
+            draggedFrame: frame,
+            slots,
+            currentSlotIndex: currentIndex,
+            ghostMesh: null,
           };
           controls.enabled = false; // Disable orbit controls while dragging
           renderer.domElement.style.cursor = 'grabbing';
@@ -174,16 +245,74 @@ export default function Scene3D({
     const onMouseMove = (event: MouseEvent) => {
       getMousePosition(event);
       
-      if (dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId) {
+      if (dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId && dragStateRef.current.draggedFrame) {
         raycaster.setFromCamera(mouse, camera);
         raycaster.ray.intersectPlane(plane, planeIntersectPoint);
         
-        const deltaX = planeIntersectPoint.x - dragStateRef.current.dragStartX;
-        const newX = Math.max(0, dragStateRef.current.frameStartX + deltaX);
+        const mouseX = planeIntersectPoint.x;
+        const slots = dragStateRef.current.slots;
         
-        if (onUpdateFramePosition) {
-          onUpdateFramePosition(dragStateRef.current.draggedFrameId, newX);
+        // Find nearest slot based on mouse position
+        let nearestSlotIndex = 0;
+        for (let i = 0; i < slots.length; i++) {
+          if (i === slots.length - 1) {
+            nearestSlotIndex = i;
+            break;
+          }
+          if (mouseX >= slots[i].x && mouseX < slots[i].midpoint) {
+            nearestSlotIndex = i;
+            break;
+          }
+          if (mouseX >= slots[i].midpoint && (i === slots.length - 1 || mouseX < slots[i + 1].midpoint)) {
+            nearestSlotIndex = i + 1;
+            break;
+          }
         }
+        
+        // Update current slot if changed
+        if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex) {
+          dragStateRef.current.currentSlotIndex = nearestSlotIndex;
+        }
+        
+        // Update frame position to the slot position
+        const snappedX = slots[nearestSlotIndex].x;
+        if (onUpdateFramePosition) {
+          onUpdateFramePosition(dragStateRef.current.draggedFrameId, snappedX);
+        }
+        
+        // Remove old ghost if exists
+        if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
+          frameGroup.remove(dragStateRef.current.ghostMesh);
+        }
+        
+        // Create ghost preview at snap position
+        const frame = dragStateRef.current.draggedFrame;
+        const ghostMaterial = new THREE.MeshBasicMaterial({
+          color: 0x4ade80,
+          transparent: true,
+          opacity: 0.3,
+          wireframe: false
+        });
+        
+        const frameWidth = frame.type === 'regular' ? frame.width : frame.depth;
+        const frameHeight = frame.height;
+        const frameDepth = frame.depth;
+        
+        const ghostGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
+        const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
+        ghostMesh.position.set(snappedX + frameWidth / 2, frameHeight / 2, 0);
+        
+        // Add edges for better visibility
+        const edges = new THREE.EdgesGeometry(ghostGeo);
+        const edgeLine = new THREE.LineSegments(
+          edges,
+          new THREE.LineBasicMaterial({ color: 0x22c55e, linewidth: 2 })
+        );
+        ghostMesh.add(edgeLine);
+        
+        frameGroup.add(ghostMesh);
+        dragStateRef.current.ghostMesh = ghostMesh;
+        
       } else {
         // Update cursor when hovering over frames
         const frameId = findFrameUnderMouse();
@@ -193,8 +322,15 @@ export default function Scene3D({
 
     const onMouseUp = () => {
       if (dragStateRef.current.isDragging) {
+        // Remove ghost mesh
+        if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
+          frameGroup.remove(dragStateRef.current.ghostMesh);
+        }
+        
         dragStateRef.current.isDragging = false;
         dragStateRef.current.draggedFrameId = null;
+        dragStateRef.current.draggedFrame = null;
+        dragStateRef.current.ghostMesh = null;
         controls.enabled = true; // Re-enable orbit controls
         renderer.domElement.style.cursor = 'default';
       }
