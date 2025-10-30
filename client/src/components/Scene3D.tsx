@@ -638,6 +638,7 @@ export default function Scene3D({
         const arm50Width = 50;   // 50cm arm
         const depth = frame.depth; // 35 or 58cm - same for both arms
         const height = frame.height; // 201cm or 236cm
+        const isRightCorner = frame.orientation === 'right';
         
         const outerMat = new THREE.MeshStandardMaterial({ 
           color: colorDef.outer,
@@ -654,9 +655,9 @@ export default function Scene3D({
         const cornerGroup = new THREE.Group();
         cornerGroup.userData.frameId = frame.id;
         
-        // === BLUE: 50cm FRAME on LEFT with custom right panel depth ===
+        // === 50cm FRAME with custom side panel depth ===
         const arm50Group = new THREE.Group();
-        const rightPanelDepth = 35; // Right side is 35cm deep
+        const sidePanelDepth = 35;
         
         // Top panel
         const topGeo = new THREE.BoxGeometry(arm50Width, panelThickness, depth);
@@ -674,18 +675,22 @@ export default function Scene3D({
         bottomMesh.receiveShadow = true;
         arm50Group.add(bottomMesh);
         
-        // Left panel (back)
-        const leftGeo = new THREE.BoxGeometry(panelThickness, height, depth);
+        // Left panel - full depth or 35cm based on corner orientation
+        const leftPanelDepth = isRightCorner ? depth : sidePanelDepth;
+        const leftGeo = new THREE.BoxGeometry(panelThickness, height, leftPanelDepth);
         const leftMesh = new THREE.Mesh(leftGeo, outerMat);
-        leftMesh.position.set(frame.x + panelThickness/2, height/2, 0);
+        const leftPanelZ = isRightCorner ? 0 : -depth/2 + sidePanelDepth/2;
+        leftMesh.position.set(frame.x + panelThickness/2, height/2, leftPanelZ);
         leftMesh.castShadow = true;
         leftMesh.receiveShadow = true;
         arm50Group.add(leftMesh);
         
-        // Right panel (35cm deep) - positioned to align with corner
+        // Right panel - full depth or 35cm based on corner orientation
+        const rightPanelDepth = isRightCorner ? sidePanelDepth : depth;
         const rightGeo = new THREE.BoxGeometry(panelThickness, height, rightPanelDepth);
         const rightMesh = new THREE.Mesh(rightGeo, outerMat);
-        rightMesh.position.set(frame.x + arm50Width - panelThickness/2, height/2, -depth/2 + rightPanelDepth/2);
+        const rightPanelZ = isRightCorner ? -depth/2 + sidePanelDepth/2 : 0;
+        rightMesh.position.set(frame.x + arm50Width - panelThickness/2, height/2, rightPanelZ);
         rightMesh.castShadow = true;
         rightMesh.receiveShadow = true;
         arm50Group.add(rightMesh);
@@ -700,12 +705,18 @@ export default function Scene3D({
         
         cornerGroup.add(arm50Group);
         
-        // === RED: 100cm FRAME rotated, perpendicular to 50cm ===
+        // === 100cm FRAME rotated, perpendicular to 50cm ===
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
-        arm100.rotation.y = -Math.PI / 2; // Rotate -90° 
-        // After rotation: depth becomes X extent, arm100Width becomes Z extent
-        // Position: pushed forward 8cm from corner alignment
-        arm100.position.set(frame.x + arm50Width + depth/2, 0, -depth/2 + 8);
+        
+        if (isRightCorner) {
+          // Right corner: 100cm extends to the right
+          arm100.rotation.y = -Math.PI / 2;
+          arm100.position.set(frame.x + arm50Width + depth/2, 0, -depth/2 + 8);
+        } else {
+          // Left corner: 100cm extends to the left (mirrored)
+          arm100.rotation.y = Math.PI / 2;
+          arm100.position.set(frame.x - depth/2, 0, -depth/2 + 8);
+        }
         cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
@@ -723,7 +734,8 @@ export default function Scene3D({
           const highlight100Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm100Width + 1);
           const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
           const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
-          highlight100.position.set(frame.x + arm50Width + depth/2, height/2, -depth/2 + 8 + arm100Width/2);
+          const highlight100X = isRightCorner ? frame.x + arm50Width + depth/2 : frame.x - depth/2;
+          highlight100.position.set(highlight100X, height/2, -depth/2 + 8 + arm100Width/2);
           cornerGroup.add(highlight100);
         }
         
@@ -756,8 +768,9 @@ export default function Scene3D({
             // 100cm frame shelf (rotated)
             const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
             const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
-            shelf100Mesh.rotation.y = -Math.PI / 2;
-            shelf100Mesh.position.set(frame.x + arm50Width + depth/2, interior.y, -depth/2 + 8 + arm100Width/2);
+            shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
+            const shelf100X = isRightCorner ? frame.x + arm50Width + depth/2 : frame.x - depth/2;
+            shelf100Mesh.position.set(shelf100X, interior.y, -depth/2 + 8 + arm100Width/2);
             shelf100Mesh.castShadow = true;
             shelf100Mesh.receiveShadow = true;
             frameGroup.add(shelf100Mesh);
