@@ -704,8 +704,8 @@ export default function Scene3D({
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
         arm100.rotation.y = -Math.PI / 2; // Rotate -90° 
         // After rotation: depth becomes X extent, arm100Width becomes Z extent
-        // Position to form L-shape at corner (frame.x + arm50Width, -depth/2)
-        arm100.position.set(frame.x + arm50Width + depth/2, 0, -depth/2);
+        // Position: pushed forward 8cm from corner alignment
+        arm100.position.set(frame.x + arm50Width + depth/2, 0, -depth/2 + 8);
         cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
@@ -723,7 +723,7 @@ export default function Scene3D({
           const highlight100Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm100Width + 1);
           const highlight100Edges = new THREE.EdgesGeometry(highlight100Geo);
           const highlight100 = new THREE.LineSegments(highlight100Edges, highlightMat);
-          highlight100.position.set(frame.x + arm50Width + depth/2, height/2, -depth/2 + arm100Width/2);
+          highlight100.position.set(frame.x + arm50Width + depth/2, height/2, -depth/2 + 8 + arm100Width/2);
           cornerGroup.add(highlight100);
         }
         
@@ -757,7 +757,7 @@ export default function Scene3D({
             const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
             const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
             shelf100Mesh.rotation.y = -Math.PI / 2;
-            shelf100Mesh.position.set(frame.x + arm50Width + depth/2, interior.y, -depth/2 + arm100Width/2);
+            shelf100Mesh.position.set(frame.x + arm50Width + depth/2, interior.y, -depth/2 + 8 + arm100Width/2);
             shelf100Mesh.castShadow = true;
             shelf100Mesh.receiveShadow = true;
             frameGroup.add(shelf100Mesh);
