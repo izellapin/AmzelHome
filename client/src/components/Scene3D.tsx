@@ -792,18 +792,28 @@ export default function Scene3D({
     // Check both the skip flag AND isDragging state for maximum safety
     if (!skipCameraUpdateRef.current && !dragStateRef.current.isDragging && sceneRef.current) {
       if (sortedFrames.length > 0) {
-        // Find the rightmost position to determine total width
+        // Calculate bounds accounting for left corner frames extending to negative X
+        const minX = Math.min(...sortedFrames.map(f => {
+          // Left corner frames extend to the left (negative X direction)
+          if (f.type === 'corner' && f.orientation === 'left') {
+            return f.x - f.depth; // 100cm arm extends to the left
+          }
+          return f.x;
+        }));
+        
         const maxX = Math.max(...sortedFrames.map(f => {
           return f.x + getFrameWidth(f);
         }));
-        const totalWidth = maxX;
+        
+        const totalWidth = maxX - minX;
+        const centerX = (minX + maxX) / 2;
         
         const avgHeight = sortedFrames.reduce((sum, f) => sum + f.height, 0) / sortedFrames.length;
         
         // Position camera to view from left front corner
         const distance = Math.max(totalWidth * 0.7, avgHeight * 1.1, 250);
         const cameraHeight = avgHeight * 0.6;
-        const cameraX = totalWidth * 0.35; // Slightly offset from left
+        const cameraX = centerX - totalWidth * 0.15; // Slightly offset from center-left
         
         sceneRef.current.camera.position.set(
           cameraX,
@@ -811,8 +821,8 @@ export default function Scene3D({
           distance
         );
         
-        // Target the center-left area of the wardrobe
-        sceneRef.current.controls.target.set(totalWidth * 0.4, avgHeight / 2, 0);
+        // Target the center area of the wardrobe
+        sceneRef.current.controls.target.set(centerX, avgHeight / 2, 0);
         sceneRef.current.controls.update();
       } else {
         // No frames - reset to default corner view
