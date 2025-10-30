@@ -1,0 +1,196 @@
+Got it — here’s a sharper Replit AI query you can paste that (1) upgrades the 3D to look clean and realistic and (2) changes the frame-adding UX to match IKEA’s flow (pick depth/height/color first → then choose widths as cards and place them in the run; corner at ends only).
+
+⸻
+
+REPLIT QUERY — “PAX Wardrobe v2 (IKEA-like flow + high-quality 3D)”
+
+Refactor my Wardrobe builder (ignore Kallax) to:
+	1.	Use the same adding flow as IKEA PAX (depth/height first, then width cards), including a corner frame option that can be placed only at the ends.
+	2.	Replace my current 3D with a realistic, performant react-three-fiber scene (soft shadows, AO, better materials, correct panel thickness, crisp measurements).
+
+0) Tech stack
+	•	React + TypeScript
+	•	react-three-fiber + @react-three/drei
+	•	postprocessing (SSAO + SMAA or FXAA), ACESFilmicToneMapping
+	•	dnd-kit for run reordering
+	•	Zustand (or RTK) for state
+
+⸻
+
+1) IKEA-like frame adding flow
+
+Global selectors (top of Frames step):
+	•	Depth: 35 / 58 cm
+	•	Height: 201 / 236 cm
+	•	Color: white / beige / gray
+
+Then show “Width cards” just like IKEA:
+	•	Regular frames: 50 / 75 / 100 cm (each a card with small preview + price)
+	•	Corner frame tab: “Add-on corner unit” (uses selected depth/height; no width selector)
+
+Placement behavior:
+	•	Clicking a width card adds one frame to the run at the right end (snaps).
+	•	Allow drag to reorder frames; corner may live only at the leftmost or rightmost end (block invalid drops with a toast).
+	•	Enforce uniform depth + height per run (reject mixed values with a clear message).
+
+Gating (same as IKEA):
+	•	Doors disabled until there’s ≥1 frame.
+	•	Handles disabled until there’s ≥1 door.
+	•	Interiors disabled until there’s ≥1 frame.
+	•	When a frame is removed, cascade delete its doors/handles/interiors.
+
+⸻
+
+2) Data model (replace existing)
+
+// Units stored in cm; panel thickness = 1.8 cm for realism
+type Depth = 35 | 58;
+type Height = 201 | 236;
+type Width = 50 | 75 | 100;
+type FrameType = 'regular' | 'corner';
+
+interface BaseFrame {
+  id: string;
+  type: FrameType;
+  depth: Depth;
+  height: Height;
+  color: 'white'|'beige'|'gray';
+  x: number;      // world X (cm) along the wall
+}
+
+interface RegularFrame extends BaseFrame {
+  type: 'regular';
+  width: Width;
+}
+
+// Corner consumes depth along the run; sits only at ends; no doors
+interface CornerFrame extends BaseFrame {
+  type: 'corner';
+  orientation: 'left'|'right';
+}
+
+type Frame = RegularFrame | CornerFrame;
+
+type DoorType = 'hinged';
+interface Door {
+  id: string;
+  frameId: string;  // only for regular frames
+  type: DoorType;
+  panels: Array<50|25>; // e.g., [50], [50,50], [50,25] for 75
+  style: 'plain'|'mirror';
+}
+
+type InteriorKind = 'shelf'|'drawer'|'rail'|'basket';
+interface InteriorItem {
+  id: string;
+  frameId: string;
+  kind: InteriorKind;
+  y: number;      // vertical position in cm from bottom
+  widthCm: number;
+  depthCm: number;
+}
+
+interface BuilderState {
+  selection?: { kind:'frame'|'interior'|'door', id:string };
+  frames: Frame[];
+  doors: Door[];
+  interiors: InteriorItem[];
+  run: { depth: Depth; height: Height; color: BaseFrame['color'] };
+}
+
+Guards
+
+const canAddDoors = (f: Frame) => f.type === 'regular';
+const canAddHandles = (doorCount: number) => doorCount > 0;
+const canAddInterior = (f: Frame, item:{widthCm:number;depthCm:number}) =>
+  (f.type==='regular'
+    ? item.widthCm === f.width && item.depthCm === f.depth
+    : item.widthCm === f.depth && item.depthCm === f.depth); // corner uses depth as span
+
+
+⸻
+
+3) Layout & snapping (critical)
+	•	computeRunWidth(frames) → sum of width for regular + depth for corner (since corner consumes depth along the front run).
+	•	Reject placing a frame if its depth/height don’t match state.run.
+	•	Corner rules:
+	•	Only allowed when no corner exists on that end.
+	•	Doors not allowed on corner; interiors show corner shelves/drawers only.
+
+⸻
+
+4) 3D scene — quality upgrade
+
+Scene setup
+	•	Scale: 1 unit = 1 cm
+	•	Room: simple wall (300 cm width, 260 cm height) and herringbone floor (procedural or texture).
+	•	Lights:
+	•	HemisphereLight (ambient base)
+	•	DirectionalLight with soft shadows (cast/receive), shadow map 2048, radius/blur tuned
+	•	postprocessing: SSAO + SMAA (or FXAA) + ACESFilm tone mapping
+	•	Environment: drei/Environment preset “apartment” (or HDR env)
+
+Materials
+	•	PBR MeshStandardMaterial with subtle roughness/metalness; color tints per frame color.
+	•	Edge highlights with OutlinePass on selected frame.
+
+Geometry (parametric, with real panel thickness = 1.8 cm)
+	•	FrameMesh: two sides, top/bottom, back rail; visible plinth; inner cavity sized by W×H×D.
+	•	DoorLeafMesh(width, height, style); mirror uses higher metalness & lower roughness.
+	•	ShelfMesh(width, depth, 1.8); DrawerMesh(...); RailMesh(...).
+	•	CornerFrameMesh(depth, height, orientation): L-shape carcass (two legs depth×height), triangular top/bottom panel; inner triangular shelves.
+
+Performance
+	•	Use instances for shelves where possible.
+	•	Frustum culling enabled; avoid overdraw; lazy mount Interiors step.
+
+Camera/controls
+	•	Start with isometric-ish angle, dolly to fit computeRunWidth.
+	•	Limit polar range so the user can’t orbit behind the wall.
+	•	“Focus on selection” when clicking a frame.
+
+Measurements
+	•	SpriteText labels:
+	•	Above run: total width (cm + in)
+	•	Along right side: height (cm + in)
+	•	Depth badge on floor at front corner
+
+⸻
+
+5) Per-frame Interior editor (much better UX)
+	•	In Interiors step, selecting a frame opens a vertical ruler (0 → height) with 32-mm snapping.
+	•	Drag from a small palette to place shelf/drawer/rail/basket at y with collision prevention.
+	•	Items list shown per frame; allow reorder (y-snap) and delete.
+	•	Validate sizes via canAddInterior. Corner shows only corner shelves/drawers.
+
+⸻
+
+6) IKEA-style Doors + Handles
+	•	Doors panel shows only frames that can take doors; clicking a frame opens a door configurator:
+	•	For 50 → [50]
+	•	For 75 → [50+25] (simplified)
+	•	For 100 → [50+50]
+	•	Handles step disabled until there’s at least one door; attach handle choice to door(s).
+
+⸻
+
+7) Pricing (placeholder)
+	•	Regular frame: 50→170, 75→180, 100→200; Corner→410
+	•	Door leaf →110; Shelf→10; Drawer→30; Rail→8; Basket→18
+	•	getTotal() recomputes on state changes.
+
+⸻
+
+8) Deliverables
+	•	/state (Zustand store + guards)
+	•	/scene (R3F components, materials, postprocessing)
+	•	/ui/Frames, /ui/Doors, /ui/Handles, /ui/Interiors matching the gating rules
+	•	Tests:
+	•	cannot add door before frames; cannot place corner in middle; mixed depth/height rejected; deleting frame cascades
+	•	Replace my old “Add Corp” UI entirely with this flow.
+
+Acceptance = the 3D looks clean (soft shadows + AO), placement works exactly like IKEA (depth/height first, then width cards), and corner behaves realistically at run ends only.
+
+⸻
+
+If you want, I can also generate the exact file stubs (components + store) to drop into your /src so Ghostwriter only has to fill in details.
