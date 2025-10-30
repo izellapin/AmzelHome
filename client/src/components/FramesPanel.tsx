@@ -13,20 +13,18 @@ import { canPlaceCornerFrame } from "@shared/buildState";
 interface FramesPanelProps {
   frames: Frame[];
   selectedFrameId?: string;
-  globalWidth: Width;
   globalHeight: Height;
   globalDepth: Depth;
   onAddFrame: (frame: Omit<Frame, 'id'>) => void;
   onRemoveFrame: (frameId: string) => void;
   onSelectFrame: (frameId: string) => void;
   onReorderFrames: (frameIds: string[]) => void;
-  onUpdateGlobalDimensions: (width?: number, height?: number, depth?: number) => void;
+  onUpdateGlobalDimensions: (height?: number, depth?: number) => void;
 }
 
 export default function FramesPanel({
   frames,
   selectedFrameId,
-  globalWidth,
   globalHeight,
   globalDepth,
   onAddFrame,
@@ -35,10 +33,12 @@ export default function FramesPanel({
   onReorderFrames,
   onUpdateGlobalDimensions,
 }: FramesPanelProps) {
+  const [regularWidth, setRegularWidth] = useState<Width>(100);
+  const [cornerWidth, setCornerWidth] = useState<Width>(100);
   const [cornerOrientation, setCornerOrientation] = useState<'left' | 'right'>('left');
   const [color, setColor] = useState<'white' | 'beige' | 'gray'>('white');
 
-  const regularPrice = FRAME_PRICES[globalWidth][globalHeight][globalDepth];
+  const regularPrice = FRAME_PRICES[regularWidth][globalHeight][globalDepth];
   const cornerPrice = CORNER_FRAME_PRICES[globalHeight][globalDepth];
 
   const canAddLeftCorner = canPlaceCornerFrame(frames, 'left');
@@ -47,7 +47,7 @@ export default function FramesPanel({
   const handleAddRegularFrame = () => {
     const frame: Omit<RegularFrame, 'id'> = {
       type: 'regular',
-      width: globalWidth,
+      width: regularWidth,
       height: globalHeight,
       depth: globalDepth,
       color,
@@ -64,6 +64,7 @@ export default function FramesPanel({
     const frame: Omit<CornerFrame, 'id'> = {
       type: 'corner',
       orientation: cornerOrientation,
+      width: cornerWidth,
       height: globalHeight,
       depth: globalDepth,
       color,
@@ -76,46 +77,25 @@ export default function FramesPanel({
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Frame Dimensions</CardTitle>
+          <CardTitle>Global Dimensions</CardTitle>
           <p className="text-sm text-muted-foreground">
-            These settings apply to all frames
+            Height and depth apply to all frames
           </p>
           {frames.length > 0 && (
             <div className="flex items-start gap-2 p-2 mt-2 bg-blue-50 dark:bg-blue-950/20 rounded-md">
               <Info className="h-4 w-4 mt-0.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
               <p className="text-xs text-blue-900 dark:text-blue-200">
-                Changing dimensions will update all {frames.length} existing frame{frames.length > 1 ? 's' : ''}
+                Changing height/depth will update all {frames.length} existing frame{frames.length > 1 ? 's' : ''}
               </p>
             </div>
           )}
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label>Width (for regular frames)</Label>
-            <RadioGroup 
-              value={globalWidth.toString()} 
-              onValueChange={(v) => onUpdateGlobalDimensions(Number(v))}
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="50" id="global-width-50" data-testid="radio-global-width-50" />
-                <Label htmlFor="global-width-50">50 cm (19 5/8")</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="75" id="global-width-75" data-testid="radio-global-width-75" />
-                <Label htmlFor="global-width-75">75 cm (29 1/2")</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="100" id="global-width-100" data-testid="radio-global-width-100" />
-                <Label htmlFor="global-width-100">100 cm (39 3/8")</Label>
-              </div>
-            </RadioGroup>
-          </div>
-
-          <div className="space-y-2">
             <Label>Height (all frames)</Label>
             <RadioGroup 
               value={globalHeight.toString()} 
-              onValueChange={(v) => onUpdateGlobalDimensions(undefined, Number(v))}
+              onValueChange={(v) => onUpdateGlobalDimensions(Number(v), undefined)}
             >
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="201" id="global-height-201" data-testid="radio-global-height-201" />
@@ -132,7 +112,7 @@ export default function FramesPanel({
             <Label>Depth (all frames)</Label>
             <RadioGroup 
               value={globalDepth.toString()} 
-              onValueChange={(v) => onUpdateGlobalDimensions(undefined, undefined, Number(v))}
+              onValueChange={(v) => onUpdateGlobalDimensions(undefined, Number(v))}
             >
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="35" id="global-depth-35" data-testid="radio-global-depth-35" />
@@ -163,6 +143,27 @@ export default function FramesPanel({
             
             <TabsContent value="regular" className="space-y-4 mt-4">
               <div className="space-y-2">
+                <Label>Width</Label>
+                <RadioGroup 
+                  value={regularWidth.toString()} 
+                  onValueChange={(v) => setRegularWidth(Number(v) as Width)}
+                >
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="50" id="regular-width-50" data-testid="radio-regular-width-50" />
+                    <Label htmlFor="regular-width-50">50 cm (19 5/8")</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="75" id="regular-width-75" data-testid="radio-regular-width-75" />
+                    <Label htmlFor="regular-width-75">75 cm (29 1/2")</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="100" id="regular-width-100" data-testid="radio-regular-width-100" />
+                    <Label htmlFor="regular-width-100">100 cm (39 3/8")</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+
+              <div className="space-y-2">
                 <Label>Color</Label>
                 <RadioGroup value={color} onValueChange={(v) => setColor(v as any)}>
                   <div className="flex items-center space-x-2">
@@ -183,7 +184,7 @@ export default function FramesPanel({
               <div className="p-3 bg-muted/50 rounded-md space-y-1">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Dimensions:</span>
-                  <span className="font-mono">{globalWidth}×{globalHeight}×{globalDepth}cm</span>
+                  <span className="font-mono">{regularWidth}×{globalHeight}×{globalDepth}cm</span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-border/50">
                   <span className="font-semibold">Price:</span>
@@ -201,6 +202,27 @@ export default function FramesPanel({
             </TabsContent>
 
             <TabsContent value="corner" className="space-y-4 mt-4">
+              <div className="space-y-2">
+                <Label>Width</Label>
+                <RadioGroup 
+                  value={cornerWidth.toString()} 
+                  onValueChange={(v) => setCornerWidth(Number(v) as Width)}
+                >
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="50" id="corner-width-50" data-testid="radio-corner-width-50" />
+                    <Label htmlFor="corner-width-50">50 cm (19 5/8")</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="75" id="corner-width-75" data-testid="radio-corner-width-75" />
+                    <Label htmlFor="corner-width-75">75 cm (29 1/2")</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="100" id="corner-width-100" data-testid="radio-corner-width-100" />
+                    <Label htmlFor="corner-width-100">100 cm (39 3/8")</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+
               <div className="space-y-2">
                 <Label>Orientation</Label>
                 <RadioGroup value={cornerOrientation} onValueChange={(v) => setCornerOrientation(v as 'left' | 'right')}>
@@ -240,7 +262,7 @@ export default function FramesPanel({
               <div className="p-3 bg-muted/50 rounded-md space-y-1">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Dimensions:</span>
-                  <span className="font-mono">{globalWidth}×{globalHeight}×{globalDepth}cm</span>
+                  <span className="font-mono">{cornerWidth}×{globalHeight}×{globalDepth}cm</span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-border/50">
                   <span className="font-semibold">Price:</span>

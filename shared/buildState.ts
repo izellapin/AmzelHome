@@ -33,11 +33,8 @@ export function getStepDisabledReason(state: BuildState, step: BuildStep): strin
 export function calculateTotalWidth(frames: Frame[]): number {
   let total = 0;
   for (const frame of frames) {
-    if (frame.type === 'regular') {
-      total += frame.width;
-    } else {
-      total += frame.depth;
-    }
+    // Both regular and corner frames have width property now
+    total += frame.width;
   }
   return total;
 }
@@ -46,10 +43,12 @@ export function canPlaceCornerFrame(
   frames: Frame[],
   orientation: 'left' | 'right'
 ): boolean {
-  const hasLeftCorner = frames.some(f => f.type === 'corner' && f.x === 0);
-  const totalWidth = calculateTotalWidth(frames);
+  // Check for existing corners by their orientation property
+  const hasLeftCorner = frames.some(f => 
+    f.type === 'corner' && (f as any).orientation === 'left'
+  );
   const hasRightCorner = frames.some(f => 
-    f.type === 'corner' && f.x >= totalWidth - 100
+    f.type === 'corner' && (f as any).orientation === 'right'
   );
   
   if (orientation === 'left' && hasLeftCorner) return false;

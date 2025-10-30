@@ -26,7 +26,6 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     handles: [],
     interiors: [],
     totalWidthCm: 0,
-    globalWidth: 100,
     globalHeight: 236,
     globalDepth: 58,
   });
@@ -35,37 +34,25 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   const [selectedDoorId, setSelectedDoorId] = useState<string | undefined>();
 
   const handleUpdateGlobalDimensions = (
-    width?: number,
     height?: number,
     depth?: number
   ) => {
     setBuildState(prev => {
-      const newWidth = width ?? prev.globalWidth;
       const newHeight = height ?? prev.globalHeight;
       const newDepth = depth ?? prev.globalDepth;
 
-      // Update all existing frames with new dimensions
-      let newX = 0;
-      const updatedFrames = prev.frames.map(frame => {
-        const updatedFrame = {
-          ...frame,
-          height: newHeight,
-          depth: newDepth,
-          x: newX,
-          ...(frame.type === 'regular' ? { width: newWidth } : {}),
-        } as Frame;
-        newX += frame.type === 'regular' ? newWidth : newDepth;
-        newX += 1; // Gap between frames
-        return updatedFrame;
-      });
+      // Update all existing frames with new height/depth (width stays as-is per frame)
+      const updatedFrames = prev.frames.map(frame => ({
+        ...frame,
+        height: newHeight,
+        depth: newDepth,
+      }));
 
       return {
         ...prev,
-        globalWidth: newWidth as any,
         globalHeight: newHeight as any,
         globalDepth: newDepth as any,
         frames: updatedFrames,
-        totalWidthCm: calculateTotalWidth(updatedFrames),
       };
     });
   };
@@ -76,21 +63,23 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     // Calculate next available position
     const x = calculateTotalWidth(buildState.frames);
     
-    // Use global dimensions
+    // Use global height/depth, but width comes from frame parameter
     const newFrame: Frame = {
       ...frame,
       id,
       x,
-      width: frame.type === 'regular' ? buildState.globalWidth : undefined,
       height: buildState.globalHeight,
       depth: buildState.globalDepth,
     } as Frame;
 
-    setBuildState(prev => ({
-      ...prev,
-      frames: [...prev.frames, newFrame],
-      totalWidthCm: calculateTotalWidth([...prev.frames, newFrame]),
-    }));
+    setBuildState(prev => {
+      const newFrames = [...prev.frames, newFrame];
+      return {
+        ...prev,
+        frames: newFrames,
+        totalWidthCm: calculateTotalWidth(newFrames),
+      };
+    });
     setSelectedFrameId(id);
   };
 
@@ -99,7 +88,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     let newX = 0;
     const reorderedFrames = updatedState.frames.map(f => {
       const frame = { ...f, x: newX };
-      newX += f.type === 'regular' ? f.width : f.depth;
+      newX += f.width;
       return frame;
     });
     
@@ -119,12 +108,11 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     const frameMap = new Map(buildState.frames.map(f => [f.id, f]));
     const reorderedFrames = frameIds.map(id => frameMap.get(id)!).filter(Boolean);
     
-    // Recalculate X positions from left to right
+    // Recalculate X positions from left to right - frames are flush (no gaps)
     let newX = 0;
     const framesWithNewPositions = reorderedFrames.map(f => {
       const frame = { ...f, x: newX };
-      newX += f.type === 'regular' ? f.width : f.depth;
-      newX += 1; // Add 1cm gap between frames
+      newX += f.width;
       return frame;
     });
     
@@ -297,7 +285,6 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                     <FramesPanel
                       frames={buildState.frames}
                       selectedFrameId={selectedFrameId}
-                      globalWidth={buildState.globalWidth}
                       globalHeight={buildState.globalHeight}
                       globalDepth={buildState.globalDepth}
                       onAddFrame={handleAddFrame}

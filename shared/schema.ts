@@ -44,6 +44,7 @@ export interface RegularFrame extends FrameBase {
 export interface CornerFrame extends FrameBase {
   type: 'corner';
   orientation: 'left' | 'right';
+  width: Width;
 }
 
 export type Frame = RegularFrame | CornerFrame;
@@ -84,7 +85,6 @@ export interface BuildState {
   handles: Handle[];
   interiors: InteriorItem[];
   totalWidthCm: number;
-  globalWidth: Width;
   globalHeight: Height;
   globalDepth: Depth;
 }
