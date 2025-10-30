@@ -31,14 +31,16 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   const [selectedFrameId, setSelectedFrameId] = useState<string | undefined>();
   const [selectedDoorId, setSelectedDoorId] = useState<string | undefined>();
 
-  const handleAddFrame = (frame: Omit<Frame, 'id' | 'x'>) => {
+  const handleAddFrame = (frame: Omit<Frame, 'id'>, xPosition?: number) => {
     const id = `frame-${Date.now()}`;
-    const currentWidth = calculateTotalWidth(buildState.frames);
+    
+    // Use provided X position or calculate next available position
+    const x = xPosition !== undefined ? xPosition : calculateTotalWidth(buildState.frames);
     
     const newFrame: Frame = {
       ...frame,
       id,
-      x: currentWidth,
+      x,
     } as Frame;
 
     setBuildState(prev => ({

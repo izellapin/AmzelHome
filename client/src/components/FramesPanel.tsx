@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Input } from "@/components/ui/input";
 import { Trash2 } from "lucide-react";
 import type { Frame, RegularFrame, CornerFrame, Width, Height, Depth } from "@shared/schema";
 import { FRAME_PRICES, CORNER_FRAME_PRICES } from "@shared/pricing";
@@ -13,7 +14,7 @@ import { canPlaceCornerFrame } from "@shared/buildState";
 interface FramesPanelProps {
   frames: Frame[];
   selectedFrameId?: string;
-  onAddFrame: (frame: Omit<Frame, 'id' | 'x'>) => void;
+  onAddFrame: (frame: Omit<Frame, 'id'>, xPosition?: number) => void;
   onRemoveFrame: (frameId: string) => void;
   onSelectFrame: (frameId: string) => void;
 }
@@ -30,6 +31,7 @@ export default function FramesPanel({
   const [height, setHeight] = useState<Height>(236);
   const [depth, setDepth] = useState<Depth>(58);
   const [color, setColor] = useState<'white' | 'beige' | 'gray'>('white');
+  const [xPosition, setXPosition] = useState<string>('');
 
   const regularPrice = FRAME_PRICES[regularWidth][height][depth];
   const cornerPrice = CORNER_FRAME_PRICES[height][depth];
@@ -38,14 +40,17 @@ export default function FramesPanel({
   const canAddRightCorner = canPlaceCornerFrame(frames, 'right');
 
   const handleAddRegularFrame = () => {
-    const frame: Omit<RegularFrame, 'id' | 'x'> = {
+    const frame: Omit<RegularFrame, 'id'> = {
       type: 'regular',
       width: regularWidth,
       height,
       depth,
       color,
+      x: 0, // Will be overridden by actual position
     };
-    onAddFrame(frame);
+    const xPos = xPosition.trim() !== '' ? parseFloat(xPosition) : undefined;
+    onAddFrame(frame, xPos);
+    setXPosition(''); // Reset after adding
   };
 
   const handleAddCornerFrame = () => {
@@ -53,14 +58,17 @@ export default function FramesPanel({
       return;
     }
     
-    const frame: Omit<CornerFrame, 'id' | 'x'> = {
+    const frame: Omit<CornerFrame, 'id'> = {
       type: 'corner',
       orientation: cornerOrientation,
       height,
       depth,
       color,
+      x: 0, // Will be overridden by actual position
     };
-    onAddFrame(frame);
+    const xPos = xPosition.trim() !== '' ? parseFloat(xPosition) : undefined;
+    onAddFrame(frame, xPos);
+    setXPosition(''); // Reset after adding
   };
 
   return (
@@ -144,6 +152,23 @@ export default function FramesPanel({
                 </RadioGroup>
               </div>
 
+              <div className="space-y-2">
+                <Label htmlFor="x-position">X Position (cm)</Label>
+                <Input
+                  id="x-position"
+                  type="number"
+                  placeholder="Auto (next available)"
+                  value={xPosition}
+                  onChange={(e) => setXPosition(e.target.value)}
+                  data-testid="input-x-position"
+                  min="0"
+                  step="1"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Leave empty to place next to existing frames
+                </p>
+              </div>
+
               <div className="flex justify-between items-center pt-4 border-t">
                 <span className="font-semibold">Price:</span>
                 <span className="text-lg font-bold" data-testid="text-regular-price">${regularPrice}</span>
@@ -221,6 +246,23 @@ export default function FramesPanel({
                     <Label htmlFor="corner-color-gray">Gray</Label>
                   </div>
                 </RadioGroup>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="corner-x-position">X Position (cm)</Label>
+                <Input
+                  id="corner-x-position"
+                  type="number"
+                  placeholder="Auto (next available)"
+                  value={xPosition}
+                  onChange={(e) => setXPosition(e.target.value)}
+                  data-testid="input-corner-x-position"
+                  min="0"
+                  step="1"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Leave empty to place next to existing frames
+                </p>
               </div>
 
               <div className="flex justify-between items-center pt-4 border-t">

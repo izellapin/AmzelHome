@@ -247,20 +247,18 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
     }
 
     const sortedFrames = [...frames].sort((a, b) => a.x - b.x);
-    const frameGap = 1; // 1 cm gap between frames
 
-    let currentX = 0;
     sortedFrames.forEach((frame) => {
       const isSelected = selectedFrameId === frame.id;
 
       if (frame.type === 'regular') {
-        // Create realistic hollow frame
+        // Create realistic hollow frame using the frame's X position
         const frameGroup3D = createRealisticFrame(
           frame.width,
           frame.height,
           frame.depth,
           frame.color,
-          currentX,
+          frame.x,
           isSelected
         );
         frameGroup.add(frameGroup3D);
@@ -277,14 +275,14 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
           if (interior.kind === 'shelf') {
             const shelfGeo = new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5);
             const shelfMesh = new THREE.Mesh(shelfGeo, interiorMat);
-            shelfMesh.position.set(currentX + frame.width / 2, interior.y, 0);
+            shelfMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             shelfMesh.castShadow = true;
             shelfMesh.receiveShadow = true;
             frameGroup.add(shelfMesh);
           } else if (interior.kind === 'drawer') {
             const drawerGeo = new THREE.BoxGeometry(frame.width - 5, 30, frame.depth - 5);
             const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
-            drawerMesh.position.set(currentX + frame.width / 2, interior.y, 0);
+            drawerMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             drawerMesh.castShadow = true;
             drawerMesh.receiveShadow = true;
             frameGroup.add(drawerMesh);
@@ -296,7 +294,7 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
               metalness: 0.8,
               roughness: 0.2 
             }));
-            railMesh.position.set(currentX + frame.width / 2, interior.y, 0);
+            railMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             railMesh.castShadow = true;
             railMesh.receiveShadow = true;
             frameGroup.add(railMesh);
@@ -341,7 +339,7 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
           const doorGeo = new THREE.BoxGeometry(frame.width, frame.height, 1.5);
           const doorMesh = new THREE.Mesh(doorGeo, doorMat);
           doorMesh.position.set(
-            currentX + frame.width / 2,
+            frame.x + frame.width / 2,
             frame.height / 2,
             frame.depth / 2 + 1.5
           );
@@ -349,8 +347,6 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
           doorMesh.receiveShadow = true;
           frameGroup.add(doorMesh);
         });
-
-        currentX += frame.width + frameGap;
 
       } else {
         // Corner frame
@@ -372,13 +368,13 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
         
         const leftLegGeo = new THREE.BoxGeometry(depth, height, depth);
         const leftLegMesh = new THREE.Mesh(leftLegGeo, material);
-        leftLegMesh.position.set(currentX + depth / 2, height / 2, depth / 2);
+        leftLegMesh.position.set(frame.x + depth / 2, height / 2, depth / 2);
         leftLegMesh.castShadow = true;
         leftLegMesh.receiveShadow = true;
         
         const rightLegGeo = new THREE.BoxGeometry(depth, height, depth);
         const rightLegMesh = new THREE.Mesh(rightLegGeo, material);
-        rightLegMesh.position.set(currentX + depth / 2, height / 2, -depth / 2);
+        rightLegMesh.position.set(frame.x + depth / 2, height / 2, -depth / 2);
         rightLegMesh.castShadow = true;
         rightLegMesh.receiveShadow = true;
         
@@ -416,23 +412,25 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
             });
             const shelfMesh = new THREE.Mesh(shelfGeo, interiorMat);
             shelfMesh.rotation.x = -Math.PI / 2;
-            shelfMesh.position.set(currentX, interior.y, -depth);
+            shelfMesh.position.set(frame.x, interior.y, -depth);
             shelfMesh.castShadow = true;
             shelfMesh.receiveShadow = true;
             frameGroup.add(shelfMesh);
           }
         });
-
-        currentX += depth + frameGap;
       }
     });
 
-    // Better camera positioning
-    const totalWidth = sortedFrames.reduce((sum, f) => {
-      return sum + (f.type === 'regular' ? f.width : f.depth) + frameGap;
-    }, 0);
-    
-    if (sceneRef.current && totalWidth > 0 && sortedFrames.length > 0) {
+    // Better camera positioning - calculate actual bounds of all frames
+    if (sceneRef.current && sortedFrames.length > 0) {
+      // Find the leftmost and rightmost positions
+      const minX = Math.min(...sortedFrames.map(f => f.x));
+      const maxX = Math.max(...sortedFrames.map(f => {
+        return f.x + (f.type === 'regular' ? f.width : f.depth);
+      }));
+      const totalWidth = maxX - minX;
+      const centerX = (minX + maxX) / 2;
+      
       const avgHeight = sortedFrames.reduce((sum, f) => sum + f.height, 0) / sortedFrames.length;
       const avgDepth = sortedFrames.reduce((sum, f) => sum + f.depth, 0) / sortedFrames.length;
       
@@ -440,13 +438,13 @@ export default function Scene3D({ frames, interiors, doors, selectedFrameId }: S
       const cameraHeight = avgHeight * 0.6;
       
       sceneRef.current.camera.position.set(
-        totalWidth / 2,
+        centerX,
         cameraHeight,
         distance
       );
       
       // Update controls target to orbit around the center of the frames
-      sceneRef.current.controls.target.set(totalWidth / 2, avgHeight / 2, 0);
+      sceneRef.current.controls.target.set(centerX, avgHeight / 2, 0);
       sceneRef.current.controls.update();
     }
 
