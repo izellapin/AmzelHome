@@ -834,7 +834,8 @@ export default function Scene3D({
     });
 
     // Camera positioning - view from corner/left side like IKEA PAX planner
-    if (sceneRef.current && sortedFrames.length > 0) {
+    // Skip camera adjustment during drag operations to prevent unwanted zoom
+    if (sceneRef.current && sortedFrames.length > 0 && !dragStateRef.current.isDragging) {
       // Find the rightmost position to determine total width
       const maxX = Math.max(...sortedFrames.map(f => {
         return f.x + (f.type === 'regular' ? f.width : f.depth);
@@ -857,7 +858,7 @@ export default function Scene3D({
       // Target the center-left area of the wardrobe
       sceneRef.current.controls.target.set(totalWidth * 0.4, avgHeight / 2, 0);
       sceneRef.current.controls.update();
-    } else if (sceneRef.current && sortedFrames.length === 0) {
+    } else if (sceneRef.current && sortedFrames.length === 0 && !dragStateRef.current.isDragging) {
       // No frames - reset to default corner view
       sceneRef.current.camera.position.set(100, 100, 250);
       sceneRef.current.controls.target.set(50, 100, 0);
