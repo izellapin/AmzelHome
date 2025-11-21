@@ -353,6 +353,11 @@ export default function Scene3D({
         skipCameraUpdateRef.current = false; // Allow camera updates again
         controls.enabled = true; // Re-enable orbit controls
         renderer.domElement.style.cursor = 'default';
+        
+        // Clear selection to unhide the frame after drag completes
+        if (onSelectFrame) {
+          onSelectFrame(null);
+        }
       }
     };
 
