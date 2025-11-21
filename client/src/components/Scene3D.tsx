@@ -135,6 +135,37 @@ export default function Scene3D({
     gridHelper.position.set(1500, 0, 0); // Offset to start from corner
     scene.add(gridHelper);
 
+    // Add walls around the platform
+    const wallMaterial = new THREE.MeshStandardMaterial({ 
+      color: 0xd8d8d8,
+      roughness: 0.6,
+      metalness: 0.0
+    });
+    
+    // Left wall (at x = -50)
+    const leftWallGeo = new THREE.BoxGeometry(2, 300, 3000);
+    const leftWall = new THREE.Mesh(leftWallGeo, wallMaterial);
+    leftWall.position.set(-50, 150, 1500);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
+    scene.add(leftWall);
+    
+    // Back wall (at z = 3000)
+    const backWallGeo = new THREE.BoxGeometry(3100, 300, 2);
+    const backWall = new THREE.Mesh(backWallGeo, wallMaterial);
+    backWall.position.set(1500, 150, 3001);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+    
+    // Right wall (at x = 3000)
+    const rightWallGeo = new THREE.BoxGeometry(2, 300, 3000);
+    const rightWall = new THREE.Mesh(rightWallGeo, wallMaterial);
+    rightWall.position.set(3001, 150, 1500);
+    rightWall.castShadow = true;
+    rightWall.receiveShadow = true;
+    scene.add(rightWall);
+
     const frameGroup = new THREE.Group();
     scene.add(frameGroup);
 
