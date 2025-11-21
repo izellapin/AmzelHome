@@ -142,29 +142,21 @@ export default function Scene3D({
       metalness: 0.0
     });
     
-    // Left wall (at x = -50)
-    const leftWallGeo = new THREE.BoxGeometry(2, 300, 3000);
-    const leftWall = new THREE.Mesh(leftWallGeo, wallMaterial);
-    leftWall.position.set(-50, 150, 1500);
-    leftWall.castShadow = true;
-    leftWall.receiveShadow = true;
-    scene.add(leftWall);
+    // X-axis wall (at z = 0, spanning along X from 0 to 3000)
+    const xWallGeo = new THREE.BoxGeometry(3000, 300, 2);
+    const xWall = new THREE.Mesh(xWallGeo, wallMaterial);
+    xWall.position.set(1500, 150, 0);
+    xWall.castShadow = true;
+    xWall.receiveShadow = true;
+    scene.add(xWall);
     
-    // Back wall (at z = 3000)
-    const backWallGeo = new THREE.BoxGeometry(3100, 300, 2);
-    const backWall = new THREE.Mesh(backWallGeo, wallMaterial);
-    backWall.position.set(1500, 150, 3001);
-    backWall.castShadow = true;
-    backWall.receiveShadow = true;
-    scene.add(backWall);
-    
-    // Right wall (at x = 3000)
-    const rightWallGeo = new THREE.BoxGeometry(2, 300, 3000);
-    const rightWall = new THREE.Mesh(rightWallGeo, wallMaterial);
-    rightWall.position.set(3001, 150, 1500);
-    rightWall.castShadow = true;
-    rightWall.receiveShadow = true;
-    scene.add(rightWall);
+    // Y-axis wall (at x = 0, spanning along Z from 0 to 3000)
+    const yWallGeo = new THREE.BoxGeometry(2, 300, 3000);
+    const yWall = new THREE.Mesh(yWallGeo, wallMaterial);
+    yWall.position.set(0, 150, 1500);
+    yWall.castShadow = true;
+    yWall.receiveShadow = true;
+    scene.add(yWall);
 
     const frameGroup = new THREE.Group();
     scene.add(frameGroup);
