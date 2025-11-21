@@ -680,13 +680,15 @@ export default function Scene3D({
           frame.height,
           frame.depth,
           frame.color,
-          frame.x,
+          0, // Always create from x=0, positioning handled below
           isSelected,
           frame.id
         );
         
-        // Position frame at Y coordinate (vertical stacking)
+        // Position frame starting FROM the wall (frame.x is left edge position)
+        frameGroup3D.position.x = frame.x + frame.width / 2; // Center at left edge + half width
         frameGroup3D.position.y = frame.y;
+        frameGroup3D.position.z = 0; // Start from X-axis wall
         
         // Rotate frame based on Y position so all frames face inward
         // Each row above ground rotates incrementally around X axis
@@ -729,9 +731,6 @@ export default function Scene3D({
               frameGroup3D.position.z = 0;
             }
           }
-        } else {
-          frameGroup3D.position.x = frame.x;
-          frameGroup3D.position.z = 0;
         }
         frameGroup.add(frameGroup3D);
 
