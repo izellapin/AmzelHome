@@ -388,12 +388,21 @@ export default function Scene3D({
           const ghostFrameY = dragStateRef.current.currentY || 0;
           const framesOnGhostRow = frames.filter(f => f.y === ghostFrameY);
           const cornerOnGhostRow = framesOnGhostRow.find(f => f.type === 'corner');
+          const ghostCornerOrientation = cornerOnGhostRow ? (cornerOnGhostRow as any).orientation : null;
           
           if (cornerOnGhostRow) {
-            if (snappedX < cornerOnGhostRow.x) {
-              ghostMesh.rotation.y = -Math.PI / 2; // Left of corner
-            } else if (snappedX > cornerOnGhostRow.x + 50) {
-              ghostMesh.rotation.y = Math.PI / 2; // Right of corner
+            if (ghostCornerOrientation === 'left') {
+              if (snappedX < cornerOnGhostRow.x) {
+                ghostMesh.rotation.y = -Math.PI / 2; // Left of left corner
+              } else if (snappedX > cornerOnGhostRow.x) {
+                ghostMesh.rotation.y = Math.PI; // Right of left corner
+              }
+            } else if (ghostCornerOrientation === 'right') {
+              if (snappedX < cornerOnGhostRow.x) {
+                ghostMesh.rotation.y = Math.PI; // Left of right corner
+              } else if (snappedX > cornerOnGhostRow.x) {
+                ghostMesh.rotation.y = Math.PI / 2; // Right of right corner
+              }
             }
           }
           
@@ -667,26 +676,35 @@ export default function Scene3D({
         // Check if there's a corner frame on this row and position relative to it
         const framesOnThisRow = frames.filter(f => f.y === frame.y);
         const cornerOnThisRow = framesOnThisRow.find(f => f.type === 'corner');
+        const cornerOrientation = cornerOnThisRow ? (cornerOnThisRow as any).orientation : null;
         
         if (cornerOnThisRow) {
-          if (frame.x < cornerOnThisRow.x) {
-            // Frame is LEFT of corner: rotate -90 degrees
-            frameGroup3D.rotation.y = -Math.PI / 2;
-            // Position frame at corner's left arm: 
-            // Offset X to account for rotated geometry
-            frameGroup3D.position.x = cornerOnThisRow.x - cornerOnThisRow.depth - frame.depth / 2;
-            frameGroup3D.position.z = 0;
-          } else if (frame.x > cornerOnThisRow.x) {
-            // Frame is RIGHT of corner: rotate +90 degrees  
-            frameGroup3D.rotation.y = Math.PI / 2;
-            // Position frame at corner's right arm:
-            // Offset X to account for rotated geometry
-            frameGroup3D.position.x = cornerOnThisRow.x + 50 + frame.depth / 2;
-            frameGroup3D.position.z = 0;
-          } else {
-            // Frame position unchanged if on corner
-            frameGroup3D.position.x = frame.x;
-            frameGroup3D.position.z = 0;
+          if (cornerOrientation === 'left') {
+            // LEFT CORNER FRAME
+            if (frame.x < cornerOnThisRow.x) {
+              // Frame is LEFT of left corner: rotate -90 degrees
+              frameGroup3D.rotation.y = -Math.PI / 2;
+              frameGroup3D.position.x = cornerOnThisRow.x - cornerOnThisRow.depth - frame.depth / 2;
+              frameGroup3D.position.z = 0;
+            } else if (frame.x > cornerOnThisRow.x) {
+              // Frame is RIGHT of left corner: rotate 180 degrees
+              frameGroup3D.rotation.y = Math.PI;
+              frameGroup3D.position.x = cornerOnThisRow.x + 50 + frame.width / 2;
+              frameGroup3D.position.z = 0;
+            }
+          } else if (cornerOrientation === 'right') {
+            // RIGHT CORNER FRAME
+            if (frame.x < cornerOnThisRow.x) {
+              // Frame is LEFT of right corner: rotate 180 degrees
+              frameGroup3D.rotation.y = Math.PI;
+              frameGroup3D.position.x = cornerOnThisRow.x - frame.width / 2;
+              frameGroup3D.position.z = 0;
+            } else if (frame.x > cornerOnThisRow.x) {
+              // Frame is RIGHT of right corner: rotate +90 degrees
+              frameGroup3D.rotation.y = Math.PI / 2;
+              frameGroup3D.position.x = cornerOnThisRow.x + 50 + frame.depth / 2;
+              frameGroup3D.position.z = 0;
+            }
           }
         } else {
           frameGroup3D.position.x = frame.x;
