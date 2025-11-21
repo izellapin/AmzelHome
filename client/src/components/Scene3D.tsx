@@ -56,6 +56,8 @@ export default function Scene3D({
     currentSlotIndex: number;
     currentY: number;
     ghostMesh: THREE.Object3D | null;
+    initialMouseScreenY: number;
+    startY: number;
   }>({
     isDragging: false,
     draggedFrameId: null,
@@ -64,6 +66,8 @@ export default function Scene3D({
     currentSlotIndex: 0,
     currentY: 0,
     ghostMesh: null,
+    initialMouseScreenY: 0,
+    startY: 0,
   });
   
   // Separate ref to prevent camera updates during drag - persists across renders
@@ -271,6 +275,8 @@ export default function Scene3D({
             slots,
             currentSlotIndex: currentIndex,
             ghostMesh: null,
+            initialMouseScreenY: event.clientY,
+            startY: frame.y,
           };
           skipCameraUpdateRef.current = true; // Prevent camera updates during drag
           controls.enabled = false; // Disable orbit controls while dragging
@@ -292,11 +298,10 @@ export default function Scene3D({
         raycaster.ray.intersectPlane(plane, planeIntersectPoint);
         
         const mouseX = planeIntersectPoint.x;
-        const mouseY = planeIntersectPoint.z; // Z becomes Y in world space for grid layout
         const slots = dragStateRef.current.slots;
         const draggedFrame = dragStateRef.current.draggedFrame;
         
-        // Find nearest slot based on mouse position using midpoints for better precision
+        // Find nearest slot based on mouse X position using midpoints for better precision
         let nearestSlotIndex = 0;
         
         for (let i = 0; i < slots!.length; i++) {
@@ -309,6 +314,12 @@ export default function Scene3D({
           }
         }
         
+        // Calculate Y position from VERTICAL mouse movement (screen coordinates)
+        // Positive mouse movement down = move frame up in 3D space
+        const screenYDelta = dragStateRef.current.initialMouseScreenY - event.clientY;
+        const worldYDelta = (screenYDelta / renderer.domElement.clientHeight) * 500; // Scale screen movement to world space
+        let candidateY = dragStateRef.current.startY + worldYDelta;
+        
         // Snap Y to nearest frame row or create new row
         let nearestY = 0;
         if (draggedFrame && frames) {
@@ -317,21 +328,23 @@ export default function Scene3D({
             .map(f => f.y)
             .sort((a, b) => a - b);
           
-          // Find which row to snap to based on mouse Y
+          // Add ground row (y=0) as an option
+          otherFramesYValues.unshift(0);
+          
+          // Find which row to snap to based on candidateY
           nearestY = 0;
-          let minYDist = Math.abs(mouseY - 0);
+          let minYDist = Math.abs(candidateY - 0);
           for (const existingY of otherFramesYValues) {
-            const dist = Math.abs(mouseY - existingY);
+            const dist = Math.abs(candidateY - existingY);
             if (dist < minYDist) {
               minYDist = dist;
               nearestY = existingY;
             }
           }
           
-          // If mouse is far from any row, create new row
-          if (minYDist > 50) {
-            nearestY = Math.round(mouseY / draggedFrame.height) * draggedFrame.height;
-            if (nearestY < 0) nearestY = 0;
+          // If mouse is far from any row, create new row aligned to frame height
+          if (minYDist > draggedFrame.height * 0.3) {
+            nearestY = Math.max(0, Math.round(candidateY / draggedFrame.height) * draggedFrame.height);
           }
         }
         
@@ -441,6 +454,8 @@ export default function Scene3D({
         dragStateRef.current.draggedFrame = null;
         dragStateRef.current.ghostMesh = null;
         dragStateRef.current.currentY = 0;
+        dragStateRef.current.initialMouseScreenY = 0;
+        dragStateRef.current.startY = 0;
         skipCameraUpdateRef.current = false; // Allow camera updates again
         controls.enabled = true; // Re-enable orbit controls
         renderer.domElement.style.cursor = 'default';
