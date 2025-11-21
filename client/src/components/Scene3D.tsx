@@ -353,11 +353,6 @@ export default function Scene3D({
         skipCameraUpdateRef.current = false; // Allow camera updates again
         controls.enabled = true; // Re-enable orbit controls
         renderer.domElement.style.cursor = 'default';
-        
-        // Clear selection to unhide the frame after drag completes
-        if (onSelectFrame) {
-          onSelectFrame(null);
-        }
       }
     };
 
@@ -527,7 +522,6 @@ export default function Scene3D({
 
     sortedFrames.forEach((frame) => {
       const isSelected = selectedFrameId === frame.id;
-      const isDragging = dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId === frame.id;
 
       if (frame.type === 'regular') {
         // Create realistic hollow frame using the frame's X position
@@ -540,11 +534,6 @@ export default function Scene3D({
           isSelected,
           frame.id
         );
-        
-        // Hide the frame if it's being dragged (show only ghost)
-        if (isDragging) {
-          frameGroup3D.visible = false;
-        }
         
         frameGroup.add(frameGroup3D);
 
