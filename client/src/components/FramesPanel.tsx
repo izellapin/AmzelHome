@@ -64,6 +64,7 @@ export default function FramesPanel({
     const frame: Omit<CornerFrame, 'id'> = {
       type: 'corner',
       orientation: cornerOrientation,
+      width: 50,
       height: globalHeight,
       depth: globalDepth,
       color,

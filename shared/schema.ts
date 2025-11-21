@@ -44,6 +44,7 @@ export interface RegularFrame extends FrameBase {
 export interface CornerFrame extends FrameBase {
   type: 'corner';
   orientation: 'left' | 'right';
+  width: 50;
 }
 
 // Corner frames have a fixed standard width
