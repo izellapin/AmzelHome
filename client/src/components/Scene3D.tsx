@@ -656,6 +656,7 @@ export default function Scene3D({
         
         // === 50cm FRAME with custom side panel depth ===
         const arm50Group = new THREE.Group();
+        arm50Group.userData.frameId = frame.id;
         const sidePanelDepth = 35;
         
         // Top panel
@@ -708,7 +709,7 @@ export default function Scene3D({
         cornerGroup.add(arm50Group);
         
         // === 100cm FRAME rotated, perpendicular to 50cm ===
-        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
+        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, frame.id);
         
         const armRotationY = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
         const armPosX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
