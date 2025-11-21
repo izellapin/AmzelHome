@@ -685,13 +685,15 @@ export default function Scene3D({
           frame.id
         );
         
-        // Position frame INSIDE walls with proper offset
-        // Walls are 2 units thick, centered at 0, so they span -1 to +1
-        // Frames must start AFTER the walls
-        const wallThickness = 2;
-        frameGroup3D.position.x = frame.x + frame.width / 2 + wallThickness;
+        // Position frame INSIDE walls with proper clearance
+        // Walls thickness = 2, need significant offset so frames don't intersect
+        const wallClearance = 5; // Extra offset to ensure frames are completely inside
+        frameGroup3D.position.x = frame.x + frame.width / 2 + wallClearance;
         frameGroup3D.position.y = frame.y;
-        frameGroup3D.position.z = frame.depth / 2 + wallThickness;
+        frameGroup3D.position.z = frame.depth / 2 + wallClearance;
+        
+        // Rotate -180 degrees when adding on X-axis wall (for mirroring effect)
+        frameGroup3D.rotation.y = Math.PI;
         
         // Rotate frame based on Y position so all frames face inward
         // Each row above ground rotates incrementally around X axis
