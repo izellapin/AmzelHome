@@ -60,14 +60,46 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   const handleAddFrame = (frame: Omit<Frame, 'id'>) => {
     const id = `frame-${Date.now()}`;
     
-    // Calculate next available position
-    const x = calculateTotalWidth(buildState.frames);
+    // Smart 2D grid placement: place new frame next to existing frames on same row, or start new row
+    // Calculate x position: sum of widths on the current row
+    const frameHeight = buildState.globalHeight;
+    let x = 0;
+    let y = 0;
+    
+    // Check which Y rows exist
+    const occupiedYValues = [...new Set(buildState.frames.map(f => f.y))];
+    
+    if (occupiedYValues.length === 0) {
+      // First frame: place at origin
+      x = 0;
+      y = 0;
+    } else {
+      // Try to place on the bottom-most row
+      const bottomY = Math.max(...occupiedYValues);
+      const framesOnBottomRow = buildState.frames.filter(f => f.y === bottomY);
+      
+      if (framesOnBottomRow.length > 0) {
+        // Calculate X position as sum of widths on this row
+        x = framesOnBottomRow.reduce((sum, f) => sum + f.width, 0);
+        y = bottomY;
+        
+        // If row is getting too wide (>300cm), start a new row above
+        if (x > 300) {
+          x = 0;
+          y = bottomY + frameHeight;
+        }
+      } else {
+        x = 0;
+        y = bottomY;
+      }
+    }
     
     // Use global height/depth, but width comes from frame parameter
     const newFrame: Frame = {
       ...frame,
       id,
       x,
+      y,
       height: buildState.globalHeight,
       depth: buildState.globalDepth,
     } as Frame;
@@ -85,31 +117,28 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
 
   const handleRemoveFrame = (frameId: string) => {
     const updatedState = removeFrameCascade(buildState, frameId);
-    let minX = 0;
-    let currentX = 0;
     
-    // First pass: calculate positions
-    const tempFrames = updatedState.frames.map(f => {
-      const x = currentX;
-      currentX += f.width;
-      return { ...f, x };
-    });
+    // Reorganize frames into proper 2D grid layout
+    const framesByRow: Map<number, typeof buildState.frames> = new Map();
     
-    // Check for left corners and adjust if needed
-    for (const frame of tempFrames) {
-      if (frame.type === 'corner' && (frame as any).orientation === 'left') {
-        const leftEdge = frame.x - frame.depth;
-        if (leftEdge < minX) {
-          minX = leftEdge;
-        }
+    // Group frames by Y position
+    for (const frame of updatedState.frames) {
+      const y = frame.y || 0;
+      if (!framesByRow.has(y)) {
+        framesByRow.set(y, []);
       }
+      framesByRow.get(y)!.push(frame);
     }
     
-    // Second pass: adjust all X positions if there's a left corner
-    const reorderedFrames = tempFrames.map(f => ({
-      ...f,
-      x: f.x - minX
-    }));
+    // Rebuild with proper X positioning within each row
+    const reorderedFrames: typeof buildState.frames = [];
+    for (const [y, framesInRow] of framesByRow) {
+      let x = 0;
+      for (const frame of framesInRow.sort((a, b) => a.x - b.x)) {
+        reorderedFrames.push({ ...frame, x, y });
+        x += frame.width;
+      }
+    }
     
     setBuildState({
       ...updatedState,
@@ -127,32 +156,27 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     const frameMap = new Map(buildState.frames.map(f => [f.id, f]));
     const reorderedFrames = frameIds.map(id => frameMap.get(id)!).filter(Boolean);
     
-    // Recalculate X positions accounting for left corner frames extending into negative space
-    let minX = 0;
-    let currentX = 0;
+    // Reorganize into proper 2D grid layout
+    const framesByRow: Map<number, typeof reorderedFrames> = new Map();
     
-    // First pass: calculate positions and find minimum X
-    const tempFrames = reorderedFrames.map(f => {
-      const x = currentX;
-      currentX += f.width;
-      return { ...f, x };
-    });
-    
-    // Check for left corners and adjust if needed
-    for (const frame of tempFrames) {
-      if (frame.type === 'corner' && (frame as any).orientation === 'left') {
-        const leftEdge = frame.x - frame.depth;
-        if (leftEdge < minX) {
-          minX = leftEdge;
-        }
+    // Group frames by Y position
+    for (const frame of reorderedFrames) {
+      const y = frame.y || 0;
+      if (!framesByRow.has(y)) {
+        framesByRow.set(y, []);
       }
+      framesByRow.get(y)!.push(frame);
     }
     
-    // Second pass: adjust all X positions if there's a left corner
-    const framesWithNewPositions = tempFrames.map(f => ({
-      ...f,
-      x: f.x - minX
-    }));
+    // Rebuild with proper X positioning within each row
+    const framesWithNewPositions: typeof reorderedFrames = [];
+    for (const [y, framesInRow] of framesByRow) {
+      let x = 0;
+      for (const frame of framesInRow) {
+        framesWithNewPositions.push({ ...frame, x, y });
+        x += frame.width;
+      }
+    }
     
     setBuildState(prev => ({
       ...prev,

@@ -34,6 +34,7 @@ export interface FrameBase {
   height: Height;
   color: 'white' | 'beige' | 'gray';
   x: number;
+  y: number; // Vertical stacking: 0 = ground level, 201/236 = second row, etc.
 }
 
 export interface RegularFrame extends FrameBase {

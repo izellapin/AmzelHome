@@ -539,7 +539,7 @@ export default function Scene3D({
       const isSelected = selectedFrameId === frame.id;
 
       if (frame.type === 'regular') {
-        // Create realistic hollow frame using the frame's X position
+        // Create realistic hollow frame using the frame's X and Y positions
         const frameGroup3D = createRealisticFrame(
           frame.width,
           frame.height,
@@ -549,6 +549,9 @@ export default function Scene3D({
           isSelected,
           frame.id
         );
+        
+        // Position frame at Y coordinate (vertical stacking)
+        frameGroup3D.position.y = frame.y;
         
         frameGroup.add(frameGroup3D);
 
@@ -564,14 +567,14 @@ export default function Scene3D({
           if (interior.kind === 'shelf') {
             const shelfGeo = new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5);
             const shelfMesh = new THREE.Mesh(shelfGeo, interiorMat);
-            shelfMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
+            shelfMesh.position.set(frame.x + frame.width / 2, frame.y + interior.y, 0);
             shelfMesh.castShadow = true;
             shelfMesh.receiveShadow = true;
             frameGroup.add(shelfMesh);
           } else if (interior.kind === 'drawer') {
             const drawerGeo = new THREE.BoxGeometry(frame.width - 5, 30, frame.depth - 5);
             const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
-            drawerMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
+            drawerMesh.position.set(frame.x + frame.width / 2, frame.y + interior.y, 0);
             drawerMesh.castShadow = true;
             drawerMesh.receiveShadow = true;
             frameGroup.add(drawerMesh);
@@ -583,7 +586,7 @@ export default function Scene3D({
               metalness: 0.8,
               roughness: 0.2 
             }));
-            railMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
+            railMesh.position.set(frame.x + frame.width / 2, frame.y + interior.y, 0);
             railMesh.castShadow = true;
             railMesh.receiveShadow = true;
             frameGroup.add(railMesh);
@@ -734,7 +737,7 @@ export default function Scene3D({
         const armPosZ = -depth/2 + 8 + (isRightCorner ? 0 : arm100Width);
         
         arm100.rotation.y = armRotationY;
-        arm100.position.set(armPosX, 0, armPosZ);
+        arm100.position.set(armPosX, frame.y, armPosZ);
         cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
