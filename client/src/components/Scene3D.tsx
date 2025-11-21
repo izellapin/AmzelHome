@@ -668,23 +668,30 @@ export default function Scene3D({
         const framesOnThisRow = frames.filter(f => f.y === frame.y);
         const cornerOnThisRow = framesOnThisRow.find(f => f.type === 'corner');
         
-        let frameXPosition = frame.x;
-        
         if (cornerOnThisRow) {
           if (frame.x < cornerOnThisRow.x) {
             // Frame is LEFT of corner: rotate -90 degrees
             frameGroup3D.rotation.y = -Math.PI / 2;
-            // Adjust X position: position frame so it's flush against left corner arm
-            frameXPosition = cornerOnThisRow.x - cornerOnThisRow.depth;
+            // Position frame at corner's left arm: 
+            // Offset X to account for rotated geometry
+            frameGroup3D.position.x = cornerOnThisRow.x - cornerOnThisRow.depth - frame.depth / 2;
+            frameGroup3D.position.z = 0;
           } else if (frame.x > cornerOnThisRow.x) {
-            // Frame is RIGHT of corner: rotate +90 degrees
+            // Frame is RIGHT of corner: rotate +90 degrees  
             frameGroup3D.rotation.y = Math.PI / 2;
-            // Adjust X position: position frame so it's flush against right corner arm
-            frameXPosition = cornerOnThisRow.x + 50;
+            // Position frame at corner's right arm:
+            // Offset X to account for rotated geometry
+            frameGroup3D.position.x = cornerOnThisRow.x + 50 + frame.depth / 2;
+            frameGroup3D.position.z = 0;
+          } else {
+            // Frame position unchanged if on corner
+            frameGroup3D.position.x = frame.x;
+            frameGroup3D.position.z = 0;
           }
+        } else {
+          frameGroup3D.position.x = frame.x;
+          frameGroup3D.position.z = 0;
         }
-        
-        frameGroup3D.position.x = frameXPosition;
         frameGroup.add(frameGroup3D);
 
         // Add interiors
