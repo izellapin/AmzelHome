@@ -192,13 +192,13 @@ export default function Scene3D({
     };
 
     // Calculate valid slots for frame placement
-    const calculateSlots = (draggedFrameId: string) => {
+    const calculateSlots = (draggedFrameId: string, draggedFrameY: number = 0) => {
       const draggedFrame = frames.find(f => f.id === draggedFrameId);
       if (!draggedFrame) return [];
       
-      // Get all frames except the dragged one, sorted by actual min X (accounting for left corner extension)
+      // Get all frames except the dragged one on the SAME Y row, sorted by actual min X (accounting for left corner extension)
       const otherFrames = frames
-        .filter(f => f.id !== draggedFrameId)
+        .filter(f => f.id !== draggedFrameId && f.y === draggedFrameY)
         .sort((a, b) => {
           const aMinX = a.type === 'corner' && (a as any).orientation === 'left' ? a.x - a.depth : a.x;
           const bMinX = b.type === 'corner' && (b as any).orientation === 'left' ? b.x - b.depth : b.x;
@@ -265,8 +265,8 @@ export default function Scene3D({
         const frame = frames.find(f => f.id === frameId);
         if (frame) {
           // Set drag state BEFORE calling onSelectFrame to ensure useEffect sees the correct state
-          const slots = calculateSlots(frameId);
-          const currentIndex = frames.filter(f => f.id !== frameId).filter(f => f.x < frame.x).length;
+          const slots = calculateSlots(frameId, frame.y);
+          const currentIndex = frames.filter(f => f.id !== frameId && f.y === frame.y).filter(f => f.x < frame.x).length;
           
           dragStateRef.current = {
             isDragging: true,
