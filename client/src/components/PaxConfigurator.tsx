@@ -85,12 +85,31 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
 
   const handleRemoveFrame = (frameId: string) => {
     const updatedState = removeFrameCascade(buildState, frameId);
-    let newX = 0;
-    const reorderedFrames = updatedState.frames.map(f => {
-      const frame = { ...f, x: newX };
-      newX += f.width;
-      return frame;
+    let minX = 0;
+    let currentX = 0;
+    
+    // First pass: calculate positions
+    const tempFrames = updatedState.frames.map(f => {
+      const x = currentX;
+      currentX += f.width;
+      return { ...f, x };
     });
+    
+    // Check for left corners and adjust if needed
+    for (const frame of tempFrames) {
+      if (frame.type === 'corner' && (frame as any).orientation === 'left') {
+        const leftEdge = frame.x - frame.depth;
+        if (leftEdge < minX) {
+          minX = leftEdge;
+        }
+      }
+    }
+    
+    // Second pass: adjust all X positions if there's a left corner
+    const reorderedFrames = tempFrames.map(f => ({
+      ...f,
+      x: f.x - minX
+    }));
     
     setBuildState({
       ...updatedState,
@@ -108,13 +127,32 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     const frameMap = new Map(buildState.frames.map(f => [f.id, f]));
     const reorderedFrames = frameIds.map(id => frameMap.get(id)!).filter(Boolean);
     
-    // Recalculate X positions from left to right - frames are flush (no gaps)
-    let newX = 0;
-    const framesWithNewPositions = reorderedFrames.map(f => {
-      const frame = { ...f, x: newX };
-      newX += f.width;
-      return frame;
+    // Recalculate X positions accounting for left corner frames extending into negative space
+    let minX = 0;
+    let currentX = 0;
+    
+    // First pass: calculate positions and find minimum X
+    const tempFrames = reorderedFrames.map(f => {
+      const x = currentX;
+      currentX += f.width;
+      return { ...f, x };
     });
+    
+    // Check for left corners and adjust if needed
+    for (const frame of tempFrames) {
+      if (frame.type === 'corner' && (frame as any).orientation === 'left') {
+        const leftEdge = frame.x - frame.depth;
+        if (leftEdge < minX) {
+          minX = leftEdge;
+        }
+      }
+    }
+    
+    // Second pass: adjust all X positions if there's a left corner
+    const framesWithNewPositions = tempFrames.map(f => ({
+      ...f,
+      x: f.x - minX
+    }));
     
     setBuildState(prev => ({
       ...prev,
