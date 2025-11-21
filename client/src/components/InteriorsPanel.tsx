@@ -29,6 +29,7 @@ export default function InteriorsPanel({
 }: InteriorsPanelProps) {
   const [interiorType, setInteriorType] = useState<InteriorItemType>('shelf');
   const [yPosition, setYPosition] = useState<number>(100);
+  const [cornerArm, setCornerArm] = useState<'50cm' | '100cm'>('50cm');
 
   const selectedFrame = frames.find(f => f.id === selectedFrameId);
   const frameInteriors = interiors.filter(i => i.frameId === selectedFrameId);
@@ -39,7 +40,7 @@ export default function InteriorsPanel({
   const handleAddInterior = () => {
     if (!selectedFrame) return;
     
-    const width = selectedFrame.type === 'regular' ? selectedFrame.width : selectedFrame.depth;
+    const width = selectedFrame.type === 'regular' ? selectedFrame.width : (cornerArm === '50cm' ? 50 : 100);
     const depth = selectedFrame.depth;
     
     const interior: Omit<InteriorItem, 'id'> = {
@@ -48,6 +49,7 @@ export default function InteriorsPanel({
       y: yPosition,
       width,
       depth,
+      ...(selectedFrame.type === 'corner' && { arm: cornerArm }),
     };
     onAddInterior(interior);
   };
@@ -121,6 +123,22 @@ export default function InteriorsPanel({
               </RadioGroup>
             </div>
 
+            {selectedFrame.type === 'corner' && (
+              <div className="space-y-2">
+                <Label>Corner Arm</Label>
+                <RadioGroup value={cornerArm} onValueChange={(v) => setCornerArm(v as '50cm' | '100cm')}>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="50cm" id="arm-50" data-testid="radio-corner-arm-50" />
+                    <Label htmlFor="arm-50">Front (50cm)</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="100cm" id="arm-100" data-testid="radio-corner-arm-100" />
+                    <Label htmlFor="arm-100">Side (100cm)</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+            )}
+
             <div className="space-y-2">
               <Label>Position (from floor)</Label>
               <div className="flex items-center gap-4">
@@ -171,6 +189,7 @@ export default function InteriorsPanel({
                 >
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary">{interior.kind}</Badge>
+                    {interior.arm && <Badge variant="outline">{interior.arm}</Badge>}
                     <span className="text-sm">@ {interior.y}cm</span>
                   </div>
                   <Button

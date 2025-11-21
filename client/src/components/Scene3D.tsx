@@ -745,7 +745,7 @@ export default function Scene3D({
         
         frameGroup.add(cornerGroup);
 
-        // Simple L-shaped shelves for the corner frame
+        // L-shaped interiors for the corner frame
         const frameInteriors = interiors.filter(i => i.frameId === frame.id);
         frameInteriors.forEach(interior => {
           const interiorMat = new THREE.MeshStandardMaterial({ 
@@ -753,28 +753,71 @@ export default function Scene3D({
             roughness: 0.8 
           });
           
+          const armType = interior.arm || '50cm';
+          
           if (interior.kind === 'shelf') {
             const shelfThickness = 1.8;
             
-            // 50cm frame shelf (front-facing)
-            const shelf50Geo = new THREE.BoxGeometry(arm50Width - 5, shelfThickness, depth - 5);
-            const shelf50Mesh = new THREE.Mesh(shelf50Geo, interiorMat);
-            shelf50Mesh.position.set(frame.x + arm50Width/2, interior.y, 0);
-            shelf50Mesh.castShadow = true;
-            shelf50Mesh.receiveShadow = true;
-            frameGroup.add(shelf50Mesh);
-            
-            // 100cm frame shelf (rotated)
-            const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
-            const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
-            shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
-            const shelf100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-            // Match the arm100 positioning logic
-            const shelf100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
-            shelf100Mesh.position.set(shelf100X, interior.y, shelf100Z);
-            shelf100Mesh.castShadow = true;
-            shelf100Mesh.receiveShadow = true;
-            frameGroup.add(shelf100Mesh);
+            if (armType === '50cm') {
+              // 50cm frame shelf (front-facing)
+              const shelf50Geo = new THREE.BoxGeometry(arm50Width - 5, shelfThickness, depth - 5);
+              const shelf50Mesh = new THREE.Mesh(shelf50Geo, interiorMat);
+              shelf50Mesh.position.set(frame.x + arm50Width/2, interior.y, 0);
+              shelf50Mesh.castShadow = true;
+              shelf50Mesh.receiveShadow = true;
+              frameGroup.add(shelf50Mesh);
+            } else {
+              // 100cm frame shelf (rotated)
+              const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
+              const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
+              shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
+              const shelf100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
+              const shelf100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
+              shelf100Mesh.position.set(shelf100X, interior.y, shelf100Z);
+              shelf100Mesh.castShadow = true;
+              shelf100Mesh.receiveShadow = true;
+              frameGroup.add(shelf100Mesh);
+            }
+          } else if (interior.kind === 'drawer') {
+            if (armType === '50cm') {
+              const drawerGeo = new THREE.BoxGeometry(arm50Width - 5, 30, depth - 5);
+              const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
+              drawerMesh.position.set(frame.x + arm50Width/2, interior.y, 0);
+              drawerMesh.castShadow = true;
+              drawerMesh.receiveShadow = true;
+              frameGroup.add(drawerMesh);
+            } else {
+              const drawerGeo = new THREE.BoxGeometry(arm100Width - 5, 30, depth - 5);
+              const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
+              drawerMesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
+              const drawerX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
+              const drawerZ = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
+              drawerMesh.position.set(drawerX, interior.y, drawerZ);
+              drawerMesh.castShadow = true;
+              drawerMesh.receiveShadow = true;
+              frameGroup.add(drawerMesh);
+            }
+          } else if (interior.kind === 'rail') {
+            if (armType === '50cm') {
+              const railGeo = new THREE.CylinderGeometry(1, 1, arm50Width - 10, 16);
+              railGeo.rotateZ(Math.PI / 2);
+              const railMesh = new THREE.Mesh(railGeo, interiorMat);
+              railMesh.position.set(frame.x + arm50Width/2, interior.y, 0);
+              railMesh.castShadow = true;
+              railMesh.receiveShadow = true;
+              frameGroup.add(railMesh);
+            } else {
+              const railGeo = new THREE.CylinderGeometry(1, 1, arm100Width - 10, 16);
+              railGeo.rotateZ(Math.PI / 2);
+              const railMesh = new THREE.Mesh(railGeo, interiorMat);
+              railMesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
+              const railX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
+              const railZ = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
+              railMesh.position.set(railX, interior.y, railZ);
+              railMesh.castShadow = true;
+              railMesh.receiveShadow = true;
+              frameGroup.add(railMesh);
+            }
           }
         });
       }

@@ -77,6 +77,7 @@ export interface InteriorItem {
   y: number;
   width: Width | Cm;
   depth: Depth;
+  arm?: '50cm' | '100cm'; // For corner frames: which arm the item belongs to
 }
 
 export type BuildStep = 'frames' | 'doors' | 'handles' | 'interiors';
