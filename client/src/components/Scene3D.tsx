@@ -142,6 +142,19 @@ export default function Scene3D({
     const mouse = new THREE.Vector2();
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // XZ plane at y=0
     const planeIntersectPoint = new THREE.Vector3();
+    
+    // 2D grid placement: track dragged frame's row and slot
+    type DragState2D = {
+      isDragging: boolean;
+      draggedFrameId?: string;
+      draggedFrame?: Frame;
+      slots?: { index: number; x: number; midpoint: number }[];
+      currentSlotIndex?: number;
+      currentY?: number;
+      ghostMesh?: THREE.Object3D | null;
+    };
+    
+    const dragStateRef2D = { current: {} as DragState2D };
 
     const getMousePosition = (event: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -270,20 +283,50 @@ export default function Scene3D({
         raycaster.ray.intersectPlane(plane, planeIntersectPoint);
         
         const mouseX = planeIntersectPoint.x;
+        const mouseY = planeIntersectPoint.z; // Z becomes Y in world space for grid layout
         const slots = dragStateRef.current.slots;
+        const draggedFrame = dragStateRef.current.draggedFrame;
         
         // Find nearest slot based on mouse position using midpoints for better precision
         let nearestSlotIndex = 0;
         
-        for (let i = 0; i < slots.length; i++) {
-          if (mouseX < slots[i].midpoint) {
+        for (let i = 0; i < slots!.length; i++) {
+          if (mouseX < slots![i].midpoint) {
             nearestSlotIndex = i;
             break;
           }
-          if (i === slots.length - 1) {
-            nearestSlotIndex = slots.length - 1;
+          if (i === slots!.length - 1) {
+            nearestSlotIndex = slots!.length - 1;
           }
         }
+        
+        // Snap Y to nearest frame row or create new row
+        let nearestY = 0;
+        if (draggedFrame && frames) {
+          const otherFramesYValues = frames
+            .filter(f => f.id !== draggedFrame.id)
+            .map(f => f.y)
+            .sort((a, b) => a - b);
+          
+          // Find which row to snap to based on mouse Y
+          nearestY = 0;
+          let minYDist = Math.abs(mouseY - 0);
+          for (const existingY of otherFramesYValues) {
+            const dist = Math.abs(mouseY - existingY);
+            if (dist < minYDist) {
+              minYDist = dist;
+              nearestY = existingY;
+            }
+          }
+          
+          // If mouse is far from any row, create new row
+          if (minYDist > 50) {
+            nearestY = Math.round(mouseY / draggedFrame.height) * draggedFrame.height;
+            if (nearestY < 0) nearestY = 0;
+          }
+        }
+        
+        dragStateRef.current.currentY = nearestY
         
         // Update ghost if slot changed OR if ghost doesn't exist yet (prevents constant recreation)
         if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex || !dragStateRef.current.ghostMesh) {

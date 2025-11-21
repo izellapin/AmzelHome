@@ -52,6 +52,7 @@ export default function FramesPanel({
       depth: globalDepth,
       color,
       x: 0,
+      y: 0,
     };
     onAddFrame(frame);
   };
@@ -69,6 +70,7 @@ export default function FramesPanel({
       depth: globalDepth,
       color,
       x: 0,
+      y: 0,
     };
     onAddFrame(frame);
   };

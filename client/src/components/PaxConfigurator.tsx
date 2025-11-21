@@ -44,8 +44,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       // Update all existing frames with new height/depth (width stays as-is per frame)
       const updatedFrames = prev.frames.map(frame => ({
         ...frame,
-        height: newHeight,
-        depth: newDepth,
+        height: newHeight as Height,
+        depth: newDepth as Depth,
       }));
 
       return {
@@ -61,13 +61,12 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     const id = `frame-${Date.now()}`;
     
     // Smart 2D grid placement: place new frame next to existing frames on same row, or start new row
-    // Calculate x position: sum of widths on the current row
     const frameHeight = buildState.globalHeight;
     let x = 0;
     let y = 0;
     
     // Check which Y rows exist
-    const occupiedYValues = [...new Set(buildState.frames.map(f => f.y))];
+    const occupiedYValues = Array.from(new Set(buildState.frames.map(f => f.y)));
     
     if (occupiedYValues.length === 0) {
       // First frame: place at origin
@@ -80,7 +79,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       
       if (framesOnBottomRow.length > 0) {
         // Calculate X position as sum of widths on this row
-        x = framesOnBottomRow.reduce((sum, f) => sum + f.width, 0);
+        x = framesOnBottomRow.reduce((sum, f) => sum + (f as any).width, 0);
         y = bottomY;
         
         // If row is getting too wide (>300cm), start a new row above
