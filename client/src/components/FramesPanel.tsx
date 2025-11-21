@@ -52,7 +52,6 @@ export default function FramesPanel({
       depth: globalDepth,
       color,
       x: 0,
-      y: 0,
     };
     onAddFrame(frame);
   };
@@ -65,12 +64,10 @@ export default function FramesPanel({
     const frame: Omit<CornerFrame, 'id'> = {
       type: 'corner',
       orientation: cornerOrientation,
-      width: 50,
       height: globalHeight,
       depth: globalDepth,
       color,
       x: 0,
-      y: 0,
     };
     onAddFrame(frame);
   };

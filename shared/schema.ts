@@ -34,7 +34,6 @@ export interface FrameBase {
   height: Height;
   color: 'white' | 'beige' | 'gray';
   x: number;
-  y: number; // Vertical stacking: 0 = ground level, 201/236 = second row, etc.
 }
 
 export interface RegularFrame extends FrameBase {
@@ -45,7 +44,6 @@ export interface RegularFrame extends FrameBase {
 export interface CornerFrame extends FrameBase {
   type: 'corner';
   orientation: 'left' | 'right';
-  width: 50;
 }
 
 // Corner frames have a fixed standard width
@@ -78,7 +76,6 @@ export interface InteriorItem {
   y: number;
   width: Width | Cm;
   depth: Depth;
-  arm?: '50cm' | '100cm'; // For corner frames: which arm the item belongs to
 }
 
 export type BuildStep = 'frames' | 'doors' | 'handles' | 'interiors';

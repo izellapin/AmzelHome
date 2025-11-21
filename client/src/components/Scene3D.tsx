@@ -11,7 +11,6 @@ interface Scene3DProps {
   selectedFrameId?: string;
   onReorderFrames?: (frameIds: string[]) => void;
   onSelectFrame?: (frameId: string) => void;
-  onUpdateFramePosition?: (frameId: string, x: number, y: number) => void;
 }
 
 // Helper function to get frame width for positioning
@@ -31,14 +30,8 @@ export default function Scene3D({
   doors, 
   selectedFrameId,
   onReorderFrames,
-  onSelectFrame,
-  onUpdateFramePosition
+  onSelectFrame 
 }: Scene3DProps) {
-  
-  // Store onUpdateFramePosition in window for access in drag handlers
-  useEffect(() => {
-    (window as any).__onUpdateFramePosition = onUpdateFramePosition;
-  }, [onUpdateFramePosition]);
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{
     scene: THREE.Scene;
@@ -54,20 +47,14 @@ export default function Scene3D({
     draggedFrame: Frame | null;
     slots: { index: number; x: number; midpoint: number }[];
     currentSlotIndex: number;
-    currentY: number;
     ghostMesh: THREE.Object3D | null;
-    initialMouseScreenY: number;
-    startY: number;
   }>({
     isDragging: false,
     draggedFrameId: null,
     draggedFrame: null,
     slots: [],
     currentSlotIndex: 0,
-    currentY: 0,
     ghostMesh: null,
-    initialMouseScreenY: 0,
-    startY: 0,
   });
   
   // Separate ref to prevent camera updates during drag - persists across renders
@@ -135,29 +122,6 @@ export default function Scene3D({
     gridHelper.position.set(1500, 0, 0); // Offset to start from corner
     scene.add(gridHelper);
 
-    // Add walls around the platform
-    const wallMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0xd8d8d8,
-      roughness: 0.6,
-      metalness: 0.0
-    });
-    
-    // X-axis wall (at z = 0, spanning along X from 0 to 3000)
-    const xWallGeo = new THREE.BoxGeometry(3000, 300, 2);
-    const xWall = new THREE.Mesh(xWallGeo, wallMaterial);
-    xWall.position.set(1500, 150, 0);
-    xWall.castShadow = true;
-    xWall.receiveShadow = true;
-    scene.add(xWall);
-    
-    // Y-axis wall (at x = 0, spanning along Z from 0 to 3000)
-    const yWallGeo = new THREE.BoxGeometry(2, 300, 3000);
-    const yWall = new THREE.Mesh(yWallGeo, wallMaterial);
-    yWall.position.set(0, 150, 1500);
-    yWall.castShadow = true;
-    yWall.receiveShadow = true;
-    scene.add(yWall);
-
     const frameGroup = new THREE.Group();
     scene.add(frameGroup);
 
@@ -178,19 +142,6 @@ export default function Scene3D({
     const mouse = new THREE.Vector2();
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // XZ plane at y=0
     const planeIntersectPoint = new THREE.Vector3();
-    
-    // 2D grid placement: track dragged frame's row and slot
-    type DragState2D = {
-      isDragging: boolean;
-      draggedFrameId?: string;
-      draggedFrame?: Frame;
-      slots?: { index: number; x: number; midpoint: number }[];
-      currentSlotIndex?: number;
-      currentY?: number;
-      ghostMesh?: THREE.Object3D | null;
-    };
-    
-    const dragStateRef2D = { current: {} as DragState2D };
 
     const getMousePosition = (event: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -215,66 +166,52 @@ export default function Scene3D({
     };
 
     // Calculate valid slots for frame placement
-    const calculateSlots = (draggedFrameId: string, draggedFrameY: number = 0) => {
+    const calculateSlots = (draggedFrameId: string) => {
       const draggedFrame = frames.find(f => f.id === draggedFrameId);
       if (!draggedFrame) return [];
       
-      // Get all frames except the dragged one on the SAME Y row, sorted by actual min X (accounting for left corner extension)
+      // Get all frames except the dragged one, sorted by X
       const otherFrames = frames
-        .filter(f => f.id !== draggedFrameId && f.y === draggedFrameY)
-        .sort((a, b) => {
-          const aMinX = a.type === 'corner' && (a as any).orientation === 'left' ? a.x - a.depth : a.x;
-          const bMinX = b.type === 'corner' && (b as any).orientation === 'left' ? b.x - b.depth : b.x;
-          return aMinX - bMinX;
-        });
+        .filter(f => f.id !== draggedFrameId)
+        .sort((a, b) => a.x - b.x);
       
-      // Calculate actual min and max X for each frame (accounting for left corner extension)
-      const getFrameMinX = (frame: Frame) => {
-        if (frame.type === 'corner' && (frame as any).orientation === 'left') {
-          return frame.x - frame.depth;
-        }
-        return frame.x;
-      };
-      
-      const getFrameMaxX = (frame: Frame) => {
-        if (frame.type === 'corner' && (frame as any).orientation === 'left') {
-          return frame.x + 50; // 50cm front piece only
-        } else if (frame.type === 'corner' && (frame as any).orientation === 'right') {
-          return frame.x + 50; // Right corner: 50cm front piece only
-        }
-        return frame.x + (frame as any).width;
-      };
-      
-      // Build slots based on actual frame extents - ALWAYS START FROM 0
       const slots: { index: number; x: number; midpoint: number }[] = [];
       
-      // Slot 0: Always start from 0 (leftmost position)
+      // Slot 0: Before all frames
       slots.push({
         index: 0,
         x: 0,
         midpoint: 0
       });
       
-      // Calculate slots between frames
-      for (let i = 0; i < otherFrames.length; i++) {
-        const frameMaxX = getFrameMaxX(otherFrames[i]);
-        slots.push({
-          index: i + 1,
-          x: frameMaxX,
-          midpoint: 0
-        });
-      }
+      // Calculate cumulative positions correctly
+      const recalculatedSlots: { index: number; x: number; midpoint: number }[] = [];
+      let x = 0;
       
-      // Calculate midpoints for slot detection
-      for (let i = 0; i < slots.length; i++) {
-        if (i === slots.length - 1) {
-          slots[i].midpoint = slots[i].x + 1000; // Far to the right
-        } else {
-          slots[i].midpoint = (slots[i].x + slots[i + 1].x) / 2;
+      for (let i = 0; i <= otherFrames.length; i++) {
+        recalculatedSlots.push({
+          index: i,
+          x: x,
+          midpoint: 0 // Will calculate after
+        });
+        
+        if (i < otherFrames.length) {
+          const frame = otherFrames[i];
+          // Get width based on frame type (regular has width property, corner uses constant)
+          x += getFrameWidth(frame);
         }
       }
       
-      return slots;
+      // Calculate midpoints
+      for (let i = 0; i < recalculatedSlots.length; i++) {
+        if (i === recalculatedSlots.length - 1) {
+          recalculatedSlots[i].midpoint = recalculatedSlots[i].x + 1000; // Far to the right
+        } else {
+          recalculatedSlots[i].midpoint = (recalculatedSlots[i].x + recalculatedSlots[i + 1].x) / 2;
+        }
+      }
+      
+      return recalculatedSlots;
     };
 
     const onMouseDown = (event: MouseEvent) => {
@@ -287,8 +224,8 @@ export default function Scene3D({
         const frame = frames.find(f => f.id === frameId);
         if (frame) {
           // Set drag state BEFORE calling onSelectFrame to ensure useEffect sees the correct state
-          const slots = calculateSlots(frameId, frame.y);
-          const currentIndex = frames.filter(f => f.id !== frameId && f.y === frame.y).filter(f => f.x < frame.x).length;
+          const slots = calculateSlots(frameId);
+          const currentIndex = frames.filter(f => f.id !== frameId).filter(f => f.x < frame.x).length;
           
           dragStateRef.current = {
             isDragging: true,
@@ -297,8 +234,6 @@ export default function Scene3D({
             slots,
             currentSlotIndex: currentIndex,
             ghostMesh: null,
-            initialMouseScreenY: event.clientY,
-            startY: frame.y,
           };
           skipCameraUpdateRef.current = true; // Prevent camera updates during drag
           controls.enabled = false; // Disable orbit controls while dragging
@@ -321,56 +256,19 @@ export default function Scene3D({
         
         const mouseX = planeIntersectPoint.x;
         const slots = dragStateRef.current.slots;
-        const draggedFrame = dragStateRef.current.draggedFrame;
         
-        // Find nearest slot based on mouse X position using midpoints for better precision
+        // Find nearest slot based on mouse position using midpoints for better precision
         let nearestSlotIndex = 0;
         
-        for (let i = 0; i < slots!.length; i++) {
-          if (mouseX < slots![i].midpoint) {
+        for (let i = 0; i < slots.length; i++) {
+          if (mouseX < slots[i].midpoint) {
             nearestSlotIndex = i;
             break;
           }
-          if (i === slots!.length - 1) {
-            nearestSlotIndex = slots!.length - 1;
+          if (i === slots.length - 1) {
+            nearestSlotIndex = slots.length - 1;
           }
         }
-        
-        // Calculate Y position from VERTICAL mouse movement (screen coordinates)
-        // Positive mouse movement down = move frame up in 3D space
-        const screenYDelta = dragStateRef.current.initialMouseScreenY - event.clientY;
-        const worldYDelta = (screenYDelta / renderer.domElement.clientHeight) * 500; // Scale screen movement to world space
-        let candidateY = dragStateRef.current.startY + worldYDelta;
-        
-        // Snap Y to nearest frame row or create new row
-        let nearestY = 0;
-        if (draggedFrame && frames) {
-          const otherFramesYValues = frames
-            .filter(f => f.id !== draggedFrame.id)
-            .map(f => f.y)
-            .sort((a, b) => a - b);
-          
-          // Add ground row (y=0) as an option
-          otherFramesYValues.unshift(0);
-          
-          // Find which row to snap to based on candidateY
-          nearestY = 0;
-          let minYDist = Math.abs(candidateY - 0);
-          for (const existingY of otherFramesYValues) {
-            const dist = Math.abs(candidateY - existingY);
-            if (dist < minYDist) {
-              minYDist = dist;
-              nearestY = existingY;
-            }
-          }
-          
-          // If mouse is far from any row, create new row aligned to frame height
-          if (minYDist > draggedFrame.height * 0.3) {
-            nearestY = Math.max(0, Math.round(candidateY / draggedFrame.height) * draggedFrame.height);
-          }
-        }
-        
-        dragStateRef.current.currentY = nearestY
         
         // Update ghost if slot changed OR if ghost doesn't exist yet (prevents constant recreation)
         if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex || !dragStateRef.current.ghostMesh) {
@@ -399,35 +297,7 @@ export default function Scene3D({
           
           const ghostGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
           const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
-          ghostMesh.position.set(snappedX + frameWidth / 2, (dragStateRef.current.currentY || 0) + frameHeight / 2, 0);
-          
-          // Apply rotation based on Y position
-          const rowIndex = Math.round((dragStateRef.current.currentY || 0) / frameHeight);
-          if (rowIndex > 0) {
-            ghostMesh.rotation.x = rowIndex * (Math.PI / 6); // 30 degrees per row
-          }
-          
-          // Apply Y-axis rotation based on corner frame position
-          const ghostFrameY = dragStateRef.current.currentY || 0;
-          const framesOnGhostRow = frames.filter(f => f.y === ghostFrameY);
-          const cornerOnGhostRow = framesOnGhostRow.find(f => f.type === 'corner');
-          const ghostCornerOrientation = cornerOnGhostRow ? (cornerOnGhostRow as any).orientation : null;
-          
-          if (cornerOnGhostRow) {
-            if (ghostCornerOrientation === 'left') {
-              if (snappedX < cornerOnGhostRow.x) {
-                ghostMesh.rotation.y = -Math.PI / 2; // Left of left corner
-              } else if (snappedX > cornerOnGhostRow.x) {
-                ghostMesh.rotation.y = Math.PI; // Right of left corner
-              }
-            } else if (ghostCornerOrientation === 'right') {
-              if (snappedX < cornerOnGhostRow.x) {
-                ghostMesh.rotation.y = Math.PI; // Left of right corner
-              } else if (snappedX > cornerOnGhostRow.x) {
-                ghostMesh.rotation.y = Math.PI / 2; // Right of right corner
-              }
-            }
-          }
+          ghostMesh.position.set(snappedX + frameWidth / 2, frameHeight / 2, 0);
           
           // Add edges for better visibility
           const edges = new THREE.EdgesGeometry(ghostGeo);
@@ -476,30 +346,10 @@ export default function Scene3D({
           onReorderFrames(newFrameOrder);
         }
         
-        // Update frame with new Y position if it changed
-        if (onUpdateFramePosition && dragStateRef.current.draggedFrameId && dragStateRef.current.draggedFrame && dragStateRef.current.currentY !== dragStateRef.current.draggedFrame.y) {
-          // Find final X position based on slot
-          const finalSlotIndex = dragStateRef.current.currentSlotIndex;
-          const otherFrames = frames
-            .filter(f => f.id !== dragStateRef.current.draggedFrameId)
-            .filter(f => f.y === dragStateRef.current.currentY)
-            .sort((a, b) => a.x - b.x);
-          
-          let finalX = 0;
-          for (let i = 0; i < finalSlotIndex && i < otherFrames.length; i++) {
-            finalX += (otherFrames[i] as any).width;
-          }
-          
-          (window as any).__onUpdateFramePosition?.(dragStateRef.current.draggedFrameId, finalX, dragStateRef.current.currentY);
-        }
-        
         dragStateRef.current.isDragging = false;
         dragStateRef.current.draggedFrameId = null;
         dragStateRef.current.draggedFrame = null;
         dragStateRef.current.ghostMesh = null;
-        dragStateRef.current.currentY = 0;
-        dragStateRef.current.initialMouseScreenY = 0;
-        dragStateRef.current.startY = 0;
         skipCameraUpdateRef.current = false; // Allow camera updates again
         controls.enabled = true; // Re-enable orbit controls
         renderer.domElement.style.cursor = 'default';
@@ -674,69 +524,17 @@ export default function Scene3D({
       const isSelected = selectedFrameId === frame.id;
 
       if (frame.type === 'regular') {
-        // Create realistic hollow frame using the frame's X and Y positions
+        // Create realistic hollow frame using the frame's X position
         const frameGroup3D = createRealisticFrame(
           frame.width,
           frame.height,
           frame.depth,
           frame.color,
-          0, // Always create from x=0, positioning handled below
+          frame.x,
           isSelected,
           frame.id
         );
         
-        // Position frame INSIDE walls with proper clearance
-        // Walls thickness = 2, need significant offset so frames don't intersect
-        const wallClearance = 5; // Extra offset to ensure frames are completely inside
-        frameGroup3D.position.x = frame.x + frame.width / 2 + wallClearance;
-        frameGroup3D.position.y = frame.y;
-        frameGroup3D.position.z = frame.depth / 2 + wallClearance;
-        
-        // Rotate -180 degrees when adding on X-axis wall (for mirroring effect)
-        frameGroup3D.rotation.y = Math.PI;
-        
-        // Rotate frame based on Y position so all frames face inward
-        // Each row above ground rotates incrementally around X axis
-        const rowIndex = Math.round(frame.y / frame.height);
-        if (rowIndex > 0) {
-          frameGroup3D.rotation.x = rowIndex * (Math.PI / 6); // 30 degrees per row
-        }
-        
-        // Rotate frame based on corner frame position (Y-axis rotation)
-        // Check if there's a corner frame on this row and position relative to it
-        const framesOnThisRow = frames.filter(f => f.y === frame.y);
-        const cornerOnThisRow = framesOnThisRow.find(f => f.type === 'corner');
-        const cornerOrientation = cornerOnThisRow ? (cornerOnThisRow as any).orientation : null;
-        
-        if (cornerOnThisRow) {
-          if (cornerOrientation === 'left') {
-            // LEFT CORNER FRAME
-            if (frame.x < cornerOnThisRow.x) {
-              // Frame is LEFT of left corner: rotate -90 degrees
-              frameGroup3D.rotation.y = -Math.PI / 2;
-              frameGroup3D.position.x = cornerOnThisRow.x - cornerOnThisRow.depth - frame.depth / 2;
-              frameGroup3D.position.z = 0;
-            } else if (frame.x > cornerOnThisRow.x) {
-              // Frame is RIGHT of left corner: rotate 180 degrees
-              frameGroup3D.rotation.y = Math.PI;
-              frameGroup3D.position.x = cornerOnThisRow.x + 50 + frame.width / 2;
-              frameGroup3D.position.z = 0;
-            }
-          } else if (cornerOrientation === 'right') {
-            // RIGHT CORNER FRAME
-            if (frame.x < cornerOnThisRow.x) {
-              // Frame is LEFT of right corner: rotate 180 degrees
-              frameGroup3D.rotation.y = Math.PI;
-              frameGroup3D.position.x = cornerOnThisRow.x - frame.width / 2;
-              frameGroup3D.position.z = 0;
-            } else if (frame.x > cornerOnThisRow.x) {
-              // Frame is RIGHT of right corner: rotate +90 degrees
-              frameGroup3D.rotation.y = Math.PI / 2;
-              frameGroup3D.position.x = cornerOnThisRow.x + 50 + frame.depth / 2;
-              frameGroup3D.position.z = 0;
-            }
-          }
-        }
         frameGroup.add(frameGroup3D);
 
         // Add interiors
@@ -751,14 +549,14 @@ export default function Scene3D({
           if (interior.kind === 'shelf') {
             const shelfGeo = new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5);
             const shelfMesh = new THREE.Mesh(shelfGeo, interiorMat);
-            shelfMesh.position.set(frame.x + frame.width / 2, frame.y + interior.y, 0);
+            shelfMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             shelfMesh.castShadow = true;
             shelfMesh.receiveShadow = true;
             frameGroup.add(shelfMesh);
           } else if (interior.kind === 'drawer') {
             const drawerGeo = new THREE.BoxGeometry(frame.width - 5, 30, frame.depth - 5);
             const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
-            drawerMesh.position.set(frame.x + frame.width / 2, frame.y + interior.y, 0);
+            drawerMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             drawerMesh.castShadow = true;
             drawerMesh.receiveShadow = true;
             frameGroup.add(drawerMesh);
@@ -770,7 +568,7 @@ export default function Scene3D({
               metalness: 0.8,
               roughness: 0.2 
             }));
-            railMesh.position.set(frame.x + frame.width / 2, frame.y + interior.y, 0);
+            railMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             railMesh.castShadow = true;
             railMesh.receiveShadow = true;
             frameGroup.add(railMesh);
@@ -858,7 +656,6 @@ export default function Scene3D({
         
         // === 50cm FRAME with custom side panel depth ===
         const arm50Group = new THREE.Group();
-        arm50Group.userData.frameId = frame.id;
         const sidePanelDepth = 35;
         
         // Top panel
@@ -911,7 +708,7 @@ export default function Scene3D({
         cornerGroup.add(arm50Group);
         
         // === 100cm FRAME rotated, perpendicular to 50cm ===
-        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, frame.id);
+        const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
         
         const armRotationY = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
         const armPosX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
@@ -921,7 +718,7 @@ export default function Scene3D({
         const armPosZ = -depth/2 + 8 + (isRightCorner ? 0 : arm100Width);
         
         arm100.rotation.y = armRotationY;
-        arm100.position.set(armPosX, frame.y, armPosZ);
+        arm100.position.set(armPosX, 0, armPosZ);
         cornerGroup.add(arm100);
         
         // Selection highlight for whole corner frame
@@ -945,9 +742,14 @@ export default function Scene3D({
           cornerGroup.add(highlight100);
         }
         
+        // Hide corner frame if it's being dragged
+        if (isDragging) {
+          cornerGroup.visible = false;
+        }
+        
         frameGroup.add(cornerGroup);
 
-        // L-shaped interiors for the corner frame
+        // Simple L-shaped shelves for the corner frame
         const frameInteriors = interiors.filter(i => i.frameId === frame.id);
         frameInteriors.forEach(interior => {
           const interiorMat = new THREE.MeshStandardMaterial({ 
@@ -955,71 +757,28 @@ export default function Scene3D({
             roughness: 0.8 
           });
           
-          const armType = interior.arm || '50cm';
-          
           if (interior.kind === 'shelf') {
             const shelfThickness = 1.8;
             
-            if (armType === '50cm') {
-              // 50cm frame shelf (front-facing)
-              const shelf50Geo = new THREE.BoxGeometry(arm50Width - 5, shelfThickness, depth - 5);
-              const shelf50Mesh = new THREE.Mesh(shelf50Geo, interiorMat);
-              shelf50Mesh.position.set(frame.x + arm50Width/2, interior.y, 0);
-              shelf50Mesh.castShadow = true;
-              shelf50Mesh.receiveShadow = true;
-              frameGroup.add(shelf50Mesh);
-            } else {
-              // 100cm frame shelf (rotated)
-              const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
-              const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
-              shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
-              const shelf100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-              const shelf100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
-              shelf100Mesh.position.set(shelf100X, interior.y, shelf100Z);
-              shelf100Mesh.castShadow = true;
-              shelf100Mesh.receiveShadow = true;
-              frameGroup.add(shelf100Mesh);
-            }
-          } else if (interior.kind === 'drawer') {
-            if (armType === '50cm') {
-              const drawerGeo = new THREE.BoxGeometry(arm50Width - 5, 30, depth - 5);
-              const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
-              drawerMesh.position.set(frame.x + arm50Width/2, interior.y, 0);
-              drawerMesh.castShadow = true;
-              drawerMesh.receiveShadow = true;
-              frameGroup.add(drawerMesh);
-            } else {
-              const drawerGeo = new THREE.BoxGeometry(arm100Width - 5, 30, depth - 5);
-              const drawerMesh = new THREE.Mesh(drawerGeo, interiorMat);
-              drawerMesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
-              const drawerX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-              const drawerZ = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
-              drawerMesh.position.set(drawerX, interior.y, drawerZ);
-              drawerMesh.castShadow = true;
-              drawerMesh.receiveShadow = true;
-              frameGroup.add(drawerMesh);
-            }
-          } else if (interior.kind === 'rail') {
-            if (armType === '50cm') {
-              const railGeo = new THREE.CylinderGeometry(1, 1, arm50Width - 10, 16);
-              railGeo.rotateZ(Math.PI / 2);
-              const railMesh = new THREE.Mesh(railGeo, interiorMat);
-              railMesh.position.set(frame.x + arm50Width/2, interior.y, 0);
-              railMesh.castShadow = true;
-              railMesh.receiveShadow = true;
-              frameGroup.add(railMesh);
-            } else {
-              const railGeo = new THREE.CylinderGeometry(1, 1, arm100Width - 10, 16);
-              railGeo.rotateZ(Math.PI / 2);
-              const railMesh = new THREE.Mesh(railGeo, interiorMat);
-              railMesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
-              const railX = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
-              const railZ = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
-              railMesh.position.set(railX, interior.y, railZ);
-              railMesh.castShadow = true;
-              railMesh.receiveShadow = true;
-              frameGroup.add(railMesh);
-            }
+            // 50cm frame shelf (front-facing)
+            const shelf50Geo = new THREE.BoxGeometry(arm50Width - 5, shelfThickness, depth - 5);
+            const shelf50Mesh = new THREE.Mesh(shelf50Geo, interiorMat);
+            shelf50Mesh.position.set(frame.x + arm50Width/2, interior.y, 0);
+            shelf50Mesh.castShadow = true;
+            shelf50Mesh.receiveShadow = true;
+            frameGroup.add(shelf50Mesh);
+            
+            // 100cm frame shelf (rotated)
+            const shelf100Geo = new THREE.BoxGeometry(arm100Width - 5, shelfThickness, depth - 5);
+            const shelf100Mesh = new THREE.Mesh(shelf100Geo, interiorMat);
+            shelf100Mesh.rotation.y = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
+            const shelf100X = frame.x + (isRightCorner ? arm50Width + depth/2 : -depth/2);
+            // Match the arm100 positioning logic
+            const shelf100Z = -depth/2 + 8 + (isRightCorner ? arm100Width/2 : arm100Width + arm100Width/2 - arm100Width/2);
+            shelf100Mesh.position.set(shelf100X, interior.y, shelf100Z);
+            shelf100Mesh.castShadow = true;
+            shelf100Mesh.receiveShadow = true;
+            frameGroup.add(shelf100Mesh);
           }
         });
       }

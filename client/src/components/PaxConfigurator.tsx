@@ -10,7 +10,7 @@ import FramesPanel from "./FramesPanel";
 import DoorsPanel from "./DoorsPanel";
 import HandlesPanel from "./HandlesPanel";
 import InteriorsPanel from "./InteriorsPanel";
-import type { BuildState, Frame, Door, Handle, InteriorItem, BuildStep, ConfiguredProduct, WardrobeConfiguration, Height, Depth } from "@shared/schema";
+import type { BuildState, Frame, Door, Handle, InteriorItem, BuildStep, ConfiguredProduct, WardrobeConfiguration } from "@shared/schema";
 import { canAccessStep, getStepDisabledReason, calculateTotalWidth, removeFrameCascade } from "@shared/buildState";
 import { calculateTotalPrice } from "@shared/pricing";
 
@@ -44,8 +44,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       // Update all existing frames with new height/depth (width stays as-is per frame)
       const updatedFrames = prev.frames.map(frame => ({
         ...frame,
-        height: newHeight as Height,
-        depth: newDepth as Depth,
+        height: newHeight,
+        depth: newDepth,
       }));
 
       return {
@@ -60,45 +60,14 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   const handleAddFrame = (frame: Omit<Frame, 'id'>) => {
     const id = `frame-${Date.now()}`;
     
-    // Smart 2D grid placement: place new frame next to existing frames on same row, or start new row
-    const frameHeight = buildState.globalHeight;
-    let x = 0;
-    let y = 0;
-    
-    // Check which Y rows exist
-    const occupiedYValues = Array.from(new Set(buildState.frames.map(f => f.y)));
-    
-    if (occupiedYValues.length === 0) {
-      // First frame: place at origin
-      x = 0;
-      y = 0;
-    } else {
-      // Try to place on the bottom-most row
-      const bottomY = Math.max(...occupiedYValues);
-      const framesOnBottomRow = buildState.frames.filter(f => f.y === bottomY);
-      
-      if (framesOnBottomRow.length > 0) {
-        // Calculate X position as sum of widths on this row
-        x = framesOnBottomRow.reduce((sum, f) => sum + (f as any).width, 0);
-        y = bottomY;
-        
-        // If row is getting too wide (>300cm), start a new row above
-        if (x > 300) {
-          x = 0;
-          y = bottomY + frameHeight;
-        }
-      } else {
-        x = 0;
-        y = bottomY;
-      }
-    }
+    // Calculate next available position
+    const x = calculateTotalWidth(buildState.frames);
     
     // Use global height/depth, but width comes from frame parameter
     const newFrame: Frame = {
       ...frame,
       id,
       x,
-      y,
       height: buildState.globalHeight,
       depth: buildState.globalDepth,
     } as Frame;
@@ -116,30 +85,12 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
 
   const handleRemoveFrame = (frameId: string) => {
     const updatedState = removeFrameCascade(buildState, frameId);
-    
-    // Reorganize frames into proper 2D grid layout
-    const framesByRow: Map<number, Frame[]> = new Map();
-    
-    // Group frames by Y position
-    for (const frame of updatedState.frames) {
-      const y = frame.y || 0;
-      if (!framesByRow.has(y)) {
-        framesByRow.set(y, []);
-      }
-      framesByRow.get(y)!.push(frame);
-    }
-    
-    // Rebuild with proper X positioning within each row
-    const reorderedFrames: Frame[] = [];
-    const entries = Array.from(framesByRow.entries());
-    for (const [y, framesInRow] of entries) {
-      let x = 0;
-      const sortedFrames = framesInRow.sort((a: Frame, b: Frame) => a.x - b.x);
-      for (const frame of sortedFrames) {
-        reorderedFrames.push({ ...frame, x, y });
-        x += (frame as any).width;
-      }
-    }
+    let newX = 0;
+    const reorderedFrames = updatedState.frames.map(f => {
+      const frame = { ...f, x: newX };
+      newX += f.width;
+      return frame;
+    });
     
     setBuildState({
       ...updatedState,
@@ -157,73 +108,18 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     const frameMap = new Map(buildState.frames.map(f => [f.id, f]));
     const reorderedFrames = frameIds.map(id => frameMap.get(id)!).filter(Boolean);
     
-    // Reorganize into proper 2D grid layout
-    const framesByRow: Map<number, Frame[]> = new Map();
-    
-    // Group frames by Y position
-    for (const frame of reorderedFrames) {
-      const y = frame.y || 0;
-      if (!framesByRow.has(y)) {
-        framesByRow.set(y, []);
-      }
-      framesByRow.get(y)!.push(frame);
-    }
-    
-    // Rebuild with proper X positioning within each row
-    const framesWithNewPositions: Frame[] = [];
-    const entries = Array.from(framesByRow.entries());
-    for (const [y, framesInRow] of entries) {
-      let x = 0;
-      for (const frame of framesInRow) {
-        framesWithNewPositions.push({ ...frame, x, y });
-        x += (frame as any).width;
-      }
-    }
+    // Recalculate X positions from left to right - frames are flush (no gaps)
+    let newX = 0;
+    const framesWithNewPositions = reorderedFrames.map(f => {
+      const frame = { ...f, x: newX };
+      newX += f.width;
+      return frame;
+    });
     
     setBuildState(prev => ({
       ...prev,
       frames: framesWithNewPositions,
       totalWidthCm: calculateTotalWidth(framesWithNewPositions),
-    }));
-  };
-
-  const handleUpdateFramePosition = (frameId: string, newX: number, newY: number) => {
-    // Update a single frame's position and reorganize grid
-    const updatedFrames = buildState.frames.map(f => {
-      if (f.id === frameId) {
-        return { ...f, x: newX, y: newY };
-      }
-      return f;
-    });
-
-    // Reorganize into proper 2D grid layout
-    const framesByRow: Map<number, Frame[]> = new Map();
-    
-    // Group frames by Y position
-    for (const frame of updatedFrames) {
-      const y = frame.y || 0;
-      if (!framesByRow.has(y)) {
-        framesByRow.set(y, []);
-      }
-      framesByRow.get(y)!.push(frame);
-    }
-    
-    // Rebuild with proper X positioning within each row
-    const finalFrames: Frame[] = [];
-    const entries = Array.from(framesByRow.entries());
-    for (const [y, framesInRow] of entries) {
-      let x = 0;
-      const sorted = framesInRow.sort((a: Frame, b: Frame) => a.x - b.x);
-      for (const frame of sorted) {
-        finalFrames.push({ ...frame, x, y });
-        x += (frame as any).width;
-      }
-    }
-
-    setBuildState(prev => ({
-      ...prev,
-      frames: finalFrames,
-      totalWidthCm: calculateTotalWidth(finalFrames),
     }));
   };
 

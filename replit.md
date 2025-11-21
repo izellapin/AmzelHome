@@ -175,7 +175,7 @@ The application follows an IKEA-inspired minimalist aesthetic:
 
 ✅ Complete PAX configurator with gated steps
 ✅ Regular and corner frame support
-✅ **Photorealistic vanilla Three.js 3D visualization** (IKEA PAX planner quality)
+✅ **Photorealistic React Three Fiber 3D visualization** (IKEA PAX planner quality)
   ✅ ACES Filmic tone mapping
   ✅ Soft shadows with 2048 shadow map
   ✅ SSAO and Bloom postprocessing
@@ -183,12 +183,6 @@ The application follows an IKEA-inspired minimalist aesthetic:
   ✅ Procedural oak floor with reflections
   ✅ Smooth animations (slide-in, fade-in, camera zoom)
   ✅ Real-world scale (1 unit = 1cm)
-✅ **2D Grid Layout System** - Full drag-and-drop
-  ✅ Frames can be positioned both horizontally (X) and vertically (Y)
-  ✅ Auto-stacking frames into rows when row exceeds 300cm
-  ✅ Frame rotation based on corner position (-90° left of corner, +90° right of corner)
-  ✅ Smart slot calculation accounting for corner frame geometry
-  ✅ Ghost preview shows final position and rotation during drag
 ✅ Interior component positioning
 ✅ Real-time pricing
 ✅ Shopping cart integration
