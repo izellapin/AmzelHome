@@ -215,21 +215,20 @@ export default function Scene3D({
       
       const getFrameMaxX = (frame: Frame) => {
         if (frame.type === 'corner' && (frame as any).orientation === 'left') {
-          return frame.x + 50; // 50cm front piece
-        } else if (frame.type === 'corner') {
-          return frame.x + 50; // Right corner: 50cm front piece
+          return frame.x + 50; // 50cm front piece only
+        } else if (frame.type === 'corner' && (frame as any).orientation === 'right') {
+          return frame.x + 50; // Right corner: 50cm front piece only
         }
         return frame.x + (frame as any).width;
       };
       
-      // Build slots based on actual frame extents
+      // Build slots based on actual frame extents - ALWAYS START FROM 0
       const slots: { index: number; x: number; midpoint: number }[] = [];
       
-      // Slot 0: Before all frames (leftmost position)
-      const firstMinX = otherFrames.length > 0 ? getFrameMinX(otherFrames[0]) : 0;
+      // Slot 0: Always start from 0 (leftmost position)
       slots.push({
         index: 0,
-        x: firstMinX,
+        x: 0,
         midpoint: 0
       });
       
@@ -383,6 +382,19 @@ export default function Scene3D({
           const rowIndex = Math.round((dragStateRef.current.currentY || 0) / frameHeight);
           if (rowIndex > 0) {
             ghostMesh.rotation.x = rowIndex * (Math.PI / 6); // 30 degrees per row
+          }
+          
+          // Apply Y-axis rotation based on corner frame position
+          const ghostFrameY = dragStateRef.current.currentY || 0;
+          const framesOnGhostRow = frames.filter(f => f.y === ghostFrameY);
+          const cornerOnGhostRow = framesOnGhostRow.find(f => f.type === 'corner');
+          
+          if (cornerOnGhostRow) {
+            if (snappedX < cornerOnGhostRow.x) {
+              ghostMesh.rotation.y = -Math.PI / 2; // Left of corner
+            } else if (snappedX > cornerOnGhostRow.x + 50) {
+              ghostMesh.rotation.y = Math.PI / 2; // Right of corner
+            }
           }
           
           // Add edges for better visibility
@@ -649,6 +661,21 @@ export default function Scene3D({
         const rowIndex = Math.round(frame.y / frame.height);
         if (rowIndex > 0) {
           frameGroup3D.rotation.x = rowIndex * (Math.PI / 6); // 30 degrees per row
+        }
+        
+        // Rotate frame based on corner frame position (Y-axis rotation)
+        // Check if there's a corner frame on this row and position relative to it
+        const framesOnThisRow = frames.filter(f => f.y === frame.y);
+        const cornerOnThisRow = framesOnThisRow.find(f => f.type === 'corner');
+        
+        if (cornerOnThisRow) {
+          if (frame.x < cornerOnThisRow.x) {
+            // Frame is LEFT of corner: rotate -90 degrees
+            frameGroup3D.rotation.y = -Math.PI / 2;
+          } else if (frame.x > cornerOnThisRow.x) {
+            // Frame is RIGHT of corner: rotate +90 degrees
+            frameGroup3D.rotation.y = Math.PI / 2;
+          }
         }
         
         frameGroup.add(frameGroup3D);
