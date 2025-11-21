@@ -686,7 +686,7 @@ export default function Scene3D({
         );
         
         // Position frame starting FROM the wall (frame.x is left edge position)
-        frameGroup3D.position.x = frame.x + frame.width / 2; // Center at left edge + half width
+        frameGroup3D.position.x = frame.x; // Left edge at frame.x position
         frameGroup3D.position.y = frame.y;
         frameGroup3D.position.z = 0; // Start from X-axis wall
         
