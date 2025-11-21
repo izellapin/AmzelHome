@@ -742,11 +742,6 @@ export default function Scene3D({
           cornerGroup.add(highlight100);
         }
         
-        // Hide corner frame if it's being dragged
-        if (isDragging) {
-          cornerGroup.visible = false;
-        }
-        
         frameGroup.add(cornerGroup);
 
         // Simple L-shaped shelves for the corner frame
