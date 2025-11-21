@@ -170,48 +170,63 @@ export default function Scene3D({
       const draggedFrame = frames.find(f => f.id === draggedFrameId);
       if (!draggedFrame) return [];
       
-      // Get all frames except the dragged one, sorted by X
+      // Get all frames except the dragged one, sorted by actual min X (accounting for left corner extension)
       const otherFrames = frames
         .filter(f => f.id !== draggedFrameId)
-        .sort((a, b) => a.x - b.x);
+        .sort((a, b) => {
+          const aMinX = a.type === 'corner' && (a as any).orientation === 'left' ? a.x - a.depth : a.x;
+          const bMinX = b.type === 'corner' && (b as any).orientation === 'left' ? b.x - b.depth : b.x;
+          return aMinX - bMinX;
+        });
       
+      // Calculate actual min and max X for each frame (accounting for left corner extension)
+      const getFrameMinX = (frame: Frame) => {
+        if (frame.type === 'corner' && (frame as any).orientation === 'left') {
+          return frame.x - frame.depth;
+        }
+        return frame.x;
+      };
+      
+      const getFrameMaxX = (frame: Frame) => {
+        if (frame.type === 'corner' && (frame as any).orientation === 'left') {
+          return frame.x + 50; // 50cm front piece
+        } else if (frame.type === 'corner') {
+          return frame.x + 50; // Right corner: 50cm front piece
+        }
+        return frame.x + (frame as any).width;
+      };
+      
+      // Build slots based on actual frame extents
       const slots: { index: number; x: number; midpoint: number }[] = [];
       
-      // Slot 0: Before all frames
+      // Slot 0: Before all frames (leftmost position)
+      const firstMinX = otherFrames.length > 0 ? getFrameMinX(otherFrames[0]) : 0;
       slots.push({
         index: 0,
-        x: 0,
+        x: firstMinX,
         midpoint: 0
       });
       
-      // Calculate cumulative positions correctly
-      const recalculatedSlots: { index: number; x: number; midpoint: number }[] = [];
-      let x = 0;
-      
-      for (let i = 0; i <= otherFrames.length; i++) {
-        recalculatedSlots.push({
-          index: i,
-          x: x,
-          midpoint: 0 // Will calculate after
+      // Calculate slots between frames
+      for (let i = 0; i < otherFrames.length; i++) {
+        const frameMaxX = getFrameMaxX(otherFrames[i]);
+        slots.push({
+          index: i + 1,
+          x: frameMaxX,
+          midpoint: 0
         });
-        
-        if (i < otherFrames.length) {
-          const frame = otherFrames[i];
-          // Get width based on frame type (regular has width property, corner uses constant)
-          x += getFrameWidth(frame);
-        }
       }
       
-      // Calculate midpoints
-      for (let i = 0; i < recalculatedSlots.length; i++) {
-        if (i === recalculatedSlots.length - 1) {
-          recalculatedSlots[i].midpoint = recalculatedSlots[i].x + 1000; // Far to the right
+      // Calculate midpoints for slot detection
+      for (let i = 0; i < slots.length; i++) {
+        if (i === slots.length - 1) {
+          slots[i].midpoint = slots[i].x + 1000; // Far to the right
         } else {
-          recalculatedSlots[i].midpoint = (recalculatedSlots[i].x + recalculatedSlots[i + 1].x) / 2;
+          slots[i].midpoint = (slots[i].x + slots[i + 1].x) / 2;
         }
       }
       
-      return recalculatedSlots;
+      return slots;
     };
 
     const onMouseDown = (event: MouseEvent) => {
