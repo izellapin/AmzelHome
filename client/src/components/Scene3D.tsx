@@ -11,6 +11,7 @@ interface Scene3DProps {
   selectedFrameId?: string;
   onReorderFrames?: (frameIds: string[]) => void;
   onSelectFrame?: (frameId: string) => void;
+  onUpdateFramePosition?: (frameId: string, x: number, y: number) => void;
 }
 
 // Helper function to get frame width for positioning
@@ -30,8 +31,14 @@ export default function Scene3D({
   doors, 
   selectedFrameId,
   onReorderFrames,
-  onSelectFrame 
+  onSelectFrame,
+  onUpdateFramePosition
 }: Scene3DProps) {
+  
+  // Store onUpdateFramePosition in window for access in drag handlers
+  useEffect(() => {
+    (window as any).__onUpdateFramePosition = onUpdateFramePosition;
+  }, [onUpdateFramePosition]);
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{
     scene: THREE.Scene;
@@ -47,6 +54,7 @@ export default function Scene3D({
     draggedFrame: Frame | null;
     slots: { index: number; x: number; midpoint: number }[];
     currentSlotIndex: number;
+    currentY: number;
     ghostMesh: THREE.Object3D | null;
   }>({
     isDragging: false,
@@ -54,6 +62,7 @@ export default function Scene3D({
     draggedFrame: null,
     slots: [],
     currentSlotIndex: 0,
+    currentY: 0,
     ghostMesh: null,
   });
   
@@ -355,7 +364,13 @@ export default function Scene3D({
           
           const ghostGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
           const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
-          ghostMesh.position.set(snappedX + frameWidth / 2, frameHeight / 2, 0);
+          ghostMesh.position.set(snappedX + frameWidth / 2, (dragStateRef.current.currentY || 0) + frameHeight / 2, 0);
+          
+          // Apply rotation based on Y position
+          const rowIndex = Math.round((dragStateRef.current.currentY || 0) / frameHeight);
+          if (rowIndex > 0) {
+            ghostMesh.rotation.x = rowIndex * (Math.PI / 6); // 30 degrees per row
+          }
           
           // Add edges for better visibility
           const edges = new THREE.EdgesGeometry(ghostGeo);
@@ -404,10 +419,28 @@ export default function Scene3D({
           onReorderFrames(newFrameOrder);
         }
         
+        // Update frame with new Y position if it changed
+        if (onUpdateFramePosition && dragStateRef.current.draggedFrameId && dragStateRef.current.draggedFrame && dragStateRef.current.currentY !== dragStateRef.current.draggedFrame.y) {
+          // Find final X position based on slot
+          const finalSlotIndex = dragStateRef.current.currentSlotIndex;
+          const otherFrames = frames
+            .filter(f => f.id !== dragStateRef.current.draggedFrameId)
+            .filter(f => f.y === dragStateRef.current.currentY)
+            .sort((a, b) => a.x - b.x);
+          
+          let finalX = 0;
+          for (let i = 0; i < finalSlotIndex && i < otherFrames.length; i++) {
+            finalX += (otherFrames[i] as any).width;
+          }
+          
+          (window as any).__onUpdateFramePosition?.(dragStateRef.current.draggedFrameId, finalX, dragStateRef.current.currentY);
+        }
+        
         dragStateRef.current.isDragging = false;
         dragStateRef.current.draggedFrameId = null;
         dragStateRef.current.draggedFrame = null;
         dragStateRef.current.ghostMesh = null;
+        dragStateRef.current.currentY = 0;
         skipCameraUpdateRef.current = false; // Allow camera updates again
         controls.enabled = true; // Re-enable orbit controls
         renderer.domElement.style.cursor = 'default';
@@ -595,6 +628,13 @@ export default function Scene3D({
         
         // Position frame at Y coordinate (vertical stacking)
         frameGroup3D.position.y = frame.y;
+        
+        // Rotate frame based on Y position so all frames face inward
+        // Each row above ground rotates incrementally around X axis
+        const rowIndex = Math.round(frame.y / frame.height);
+        if (rowIndex > 0) {
+          frameGroup3D.rotation.x = rowIndex * (Math.PI / 6); // 30 degrees per row
+        }
         
         frameGroup.add(frameGroup3D);
 
