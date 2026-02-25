@@ -55,7 +55,7 @@ export interface Door {
   id: string;
   frameId: string;
   type: DoorType;
-  panelWidth?: Width | 50;
+  panelWidth?: Width;
   style: 'plain' | 'mirror' | 'glass';
   color: 'white' | 'beige' | 'gray' | 'black';
 }

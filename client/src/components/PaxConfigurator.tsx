@@ -124,6 +124,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   };
 
   const handleAddDoor = (door: Omit<Door, 'id'>) => {
+    const targetFrame = buildState.frames.find(f => f.id === door.frameId);
+    if (!targetFrame || targetFrame.type !== 'regular') return;
     const id = `door-${Date.now()}`;
     setBuildState(prev => ({
       ...prev,

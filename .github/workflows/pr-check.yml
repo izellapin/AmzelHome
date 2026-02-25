@@ -1,0 +1,89 @@
+name: PR Check
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  typecheck:
+    name: TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npx vitest run
+
+  lint:
+    name: Code Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect changed TS/TSX files
+        id: changed
+        run: |
+          git fetch origin ${{ github.base_ref }} --depth=1
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -E '\.(ts|tsx)$' || true)
+          echo "files<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGED" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Check for console.log
+        if: steps.changed.outputs.files != ''
+        run: |
+          FILES="${{ steps.changed.outputs.files }}"
+          FOUND=$(echo "$FILES" | xargs grep -n "console\.log" 2>/dev/null || true)
+          if [ -n "$FOUND" ]; then
+            echo "❌ console.log found in PR — remove before merging:"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✅ No console.log"
+
+      - name: Check for @ts-ignore
+        if: steps.changed.outputs.files != ''
+        run: |
+          FILES="${{ steps.changed.outputs.files }}"
+          FOUND=$(echo "$FILES" | xargs grep -n "@ts-ignore" 2>/dev/null || true)
+          if [ -n "$FOUND" ]; then
+            echo "⚠️  @ts-ignore found in PR (must be justified with a comment):"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✅ No @ts-ignore"
+
+      - name: Check for reusePort
+        run: |
+          FOUND=$(grep -rn "reusePort" server/ 2>/dev/null || true)
+          if [ -n "$FOUND" ]; then
+            echo "❌ reusePort: true found in server/ — breaks macOS, must not be merged:"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✅ No reusePort"
+
+      - name: Check dragStateRef convention
+        run: |
+          FOUND=$(grep -rn "isDragging" client/src/components/Scene3D.tsx 2>/dev/null | grep -v "dragStateRef\.current\.isDragging" | grep -v "isDragging:" | grep -v "isDragging," || true)
+          if [ -n "$FOUND" ]; then
+            echo "⚠️  Possible bare isDragging usage (must use dragStateRef.current.isDragging):"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✅ dragStateRef convention respected"
