@@ -118,6 +118,14 @@ export default function InteriorsPanel({
                   <RadioGroupItem value="basket" id="type-basket" data-testid="radio-interior-basket" />
                   <Label htmlFor="type-basket">Basket ${INTERIOR_PRICES.basket}</Label>
                 </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="shoe-shelf" id="type-shoe-shelf" data-testid="radio-interior-shoe-shelf" />
+                  <Label htmlFor="type-shoe-shelf">Shoe Shelf ${INTERIOR_PRICES['shoe-shelf']}</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="pull-out-tray" id="type-pull-out-tray" data-testid="radio-interior-pull-out-tray" />
+                  <Label htmlFor="type-pull-out-tray">Pull-out Tray ${INTERIOR_PRICES['pull-out-tray']}</Label>
+                </div>
               </RadioGroup>
             </div>
 

@@ -1,4 +1,4 @@
-import type { Width, Depth, Height, Frame, Door, Handle, InteriorItem, InteriorItemType, HandleType } from './schema';
+import type { Width, Depth, Height, Frame, Door, Handle, InteriorItem, InteriorItemType, HandleType, HandleDefinition } from './schema';
 
 export const FRAME_PRICES: Record<Width, Record<Height, Record<Depth, number>>> = {
   50: {
@@ -30,12 +30,52 @@ export const DOOR_PRICES: Record<string, number> = {
   'glass-50': 95,
   'glass-75': 125,
   'glass-100': 165,
+  'frosted-glass-50': 105,
+  'frosted-glass-75': 140,
+  'frosted-glass-100': 175,
+  'wood-effect-50': 90,
+  'wood-effect-75': 120,
+  'wood-effect-100': 155,
 };
 
-export const HANDLE_PRICES: Record<HandleType, number> = {
-  metal: 8,
-  leather: 15,
-  integrated: 0,
+export const HANDLE_CATALOG: Record<HandleType, HandleDefinition> = {
+  'bar-small': {
+    id: 'bar-small',
+    name: 'Bar Handle Small',
+    description: '96mm slim bar',
+    lengthMm: 96,
+    availableColors: ['silver', 'black', 'brass'],
+    price: 8,
+  },
+  'bar-large': {
+    id: 'bar-large',
+    name: 'Bar Handle Large',
+    description: '256mm wide bar',
+    lengthMm: 256,
+    availableColors: ['silver', 'black', 'brass'],
+    price: 14,
+  },
+  'knob-round': {
+    id: 'knob-round',
+    name: 'Round Knob',
+    description: 'Classic round',
+    availableColors: ['silver', 'black', 'brass', 'white'],
+    price: 6,
+  },
+  'knob-square': {
+    id: 'knob-square',
+    name: 'Square Knob',
+    description: 'Modern square',
+    availableColors: ['silver', 'black'],
+    price: 7,
+  },
+  'none': {
+    id: 'none',
+    name: 'No Handle',
+    description: 'Push-to-open',
+    availableColors: [],
+    price: 0,
+  },
 };
 
 export const INTERIOR_PRICES: Record<InteriorItemType, number> = {
@@ -43,6 +83,8 @@ export const INTERIOR_PRICES: Record<InteriorItemType, number> = {
   drawer: 30,
   rail: 20,
   basket: 25,
+  'shoe-shelf': 18,
+  'pull-out-tray': 22,
 };
 
 export function getFramePrice(frame: Frame): number {
@@ -59,7 +101,7 @@ export function getDoorPrice(door: Door): number {
 }
 
 export function getHandlePrice(handle: Handle): number {
-  return HANDLE_PRICES[handle.type];
+  return HANDLE_CATALOG[handle.type]?.price ?? 0;
 }
 
 export function getInteriorPrice(interior: InteriorItem): number {
@@ -76,6 +118,6 @@ export function calculateTotalPrice(
   const doorTotal = doors.reduce((sum, d) => sum + getDoorPrice(d), 0);
   const handleTotal = handles.reduce((sum, h) => sum + getHandlePrice(h), 0);
   const interiorTotal = interiors.reduce((sum, i) => sum + getInteriorPrice(i), 0);
-  
+
   return frameTotal + doorTotal + handleTotal + interiorTotal;
 }

@@ -36,7 +36,7 @@ export default function FramesPanel({
 }: FramesPanelProps) {
   const [regularWidth, setRegularWidth] = useState<Width>(100);
   const [cornerOrientation, setCornerOrientation] = useState<'left' | 'right'>('left');
-  const [color, setColor] = useState<'white' | 'beige' | 'gray'>('white');
+  const [color, setColor] = useState<'white' | 'beige' | 'gray' | 'dark-gray'>('white');
 
   const regularPrice = FRAME_PRICES[regularWidth][globalHeight][globalDepth];
   const cornerPrice = CORNER_FRAME_PRICES[globalHeight][globalDepth];
@@ -164,7 +164,7 @@ export default function FramesPanel({
 
               <div className="space-y-2">
                 <Label>Color</Label>
-                <RadioGroup value={color} onValueChange={(v) => setColor(v as any)}>
+                <RadioGroup value={color} onValueChange={(v) => setColor(v as 'white' | 'beige' | 'gray' | 'dark-gray')}>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="white" id="color-white" data-testid="radio-color-white" />
                     <Label htmlFor="color-white">White</Label>
@@ -176,6 +176,10 @@ export default function FramesPanel({
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="gray" id="color-gray" data-testid="radio-color-gray" />
                     <Label htmlFor="color-gray">Gray</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="dark-gray" id="color-dark-gray" data-testid="radio-color-dark-gray" />
+                    <Label htmlFor="color-dark-gray">Dark Gray</Label>
                   </div>
                 </RadioGroup>
               </div>
@@ -230,7 +234,7 @@ export default function FramesPanel({
 
               <div className="space-y-2">
                 <Label>Color</Label>
-                <RadioGroup value={color} onValueChange={(v) => setColor(v as any)}>
+                <RadioGroup value={color} onValueChange={(v) => setColor(v as 'white' | 'beige' | 'gray' | 'dark-gray')}>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="white" id="corner-color-white" data-testid="radio-corner-color-white" />
                     <Label htmlFor="corner-color-white">White</Label>
@@ -242,6 +246,10 @@ export default function FramesPanel({
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="gray" id="corner-color-gray" data-testid="radio-corner-color-gray" />
                     <Label htmlFor="corner-color-gray">Gray</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="dark-gray" id="corner-color-dark-gray" data-testid="radio-corner-color-dark-gray" />
+                    <Label htmlFor="corner-color-dark-gray">Dark Gray</Label>
                   </div>
                 </RadioGroup>
               </div>

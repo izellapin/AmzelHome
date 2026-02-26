@@ -28,8 +28,8 @@ export default function DoorsPanel({
 }: DoorsPanelProps) {
   const [selectedFrameId, setSelectedFrameId] = useState<string>("");
   const [doorType, setDoorType] = useState<DoorType>('hinged');
-  const [style, setStyle] = useState<'plain' | 'mirror' | 'glass'>('plain');
-  const [color, setColor] = useState<'white' | 'beige' | 'gray' | 'black'>('white');
+  const [style, setStyle] = useState<'plain' | 'mirror' | 'glass' | 'frosted-glass' | 'wood-effect'>('plain');
+  const [color, setColor] = useState<'white' | 'beige' | 'gray' | 'black' | 'dark-gray'>('white');
   const [panelWidth, setPanelWidth] = useState<Width>(100);
 
   const eligibleFrames = frames.filter(f => f.type === 'regular');
@@ -126,7 +126,7 @@ export default function DoorsPanel({
 
               <div className="space-y-2">
                 <Label>Style</Label>
-                <RadioGroup value={style} onValueChange={(v) => setStyle(v as any)}>
+                <RadioGroup value={style} onValueChange={(v) => setStyle(v as 'plain' | 'mirror' | 'glass' | 'frosted-glass' | 'wood-effect')}>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="plain" id="style-plain" data-testid="radio-style-plain" />
                     <Label htmlFor="style-plain">Plain</Label>
@@ -139,12 +139,20 @@ export default function DoorsPanel({
                     <RadioGroupItem value="glass" id="style-glass" data-testid="radio-style-glass" />
                     <Label htmlFor="style-glass">Glass</Label>
                   </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="frosted-glass" id="style-frosted-glass" data-testid="radio-style-frosted-glass" />
+                    <Label htmlFor="style-frosted-glass">Frosted Glass</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="wood-effect" id="style-wood-effect" data-testid="radio-style-wood-effect" />
+                    <Label htmlFor="style-wood-effect">Wood Effect</Label>
+                  </div>
                 </RadioGroup>
               </div>
 
               <div className="space-y-2">
                 <Label>Color</Label>
-                <RadioGroup value={color} onValueChange={(v) => setColor(v as any)}>
+                <RadioGroup value={color} onValueChange={(v) => setColor(v as 'white' | 'beige' | 'gray' | 'black' | 'dark-gray')}>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="white" id="door-color-white" data-testid="radio-door-color-white" />
                     <Label htmlFor="door-color-white">White</Label>
@@ -160,6 +168,10 @@ export default function DoorsPanel({
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="black" id="door-color-black" data-testid="radio-door-color-black" />
                     <Label htmlFor="door-color-black">Black</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="dark-gray" id="door-color-dark-gray" data-testid="radio-door-color-dark-gray" />
+                    <Label htmlFor="door-color-dark-gray">Dark Gray</Label>
                   </div>
                 </RadioGroup>
               </div>

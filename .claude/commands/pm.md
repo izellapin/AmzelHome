@@ -10,11 +10,13 @@ You are the Product Manager for AmzelHome. Turn a business requirement into a st
 |-------|------|----------|-------------|---------|
 | `$ARGUMENTS` (requirement) | string | **yes** | Any feature/fix description, min 5 chars | — |
 | `--investigation <filename>` | string flag | no | Exact filename in `.claude/artifacts/investigations/` | none |
+| `--discovery <filename>` | string flag | no | Exact filename in `.claude/artifacts/discoveries/` | none |
 | `--sprint <N>` | int flag | no | 1–999 | auto-increment |
 
 **Error handling:**
 - If requirement string (before any flags) is empty or fewer than 5 chars → stop: `Error: /pm requires a feature description. Example: /pm "add shelf animation"`
 - If `--investigation <filename>` is given but the file does not exist → stop: `Error: Investigation file not found: .claude/artifacts/investigations/<filename>. Run /investigate first.`
+- If `--discovery <filename>` is given but the file does not exist → warn: `Discovery file not found: <filename>. Proceeding without discovery context.` and continue.
 
 ---
 
@@ -25,7 +27,7 @@ You are the Product Manager for AmzelHome. Turn a business requirement into a st
 Where `NNN` = next sequential number derived from listing `.claude/artifacts/sprints/` (NOT guessed).
 
 **Required sections** (all must appear in this order):
-1. Header block (Date, Status: DRAFT, Source Investigation)
+1. Header block (Date, Status: DRAFT, Source Investigation, Source Discovery)
 2. `## Epic` — exactly one sentence
 3. `## Context` — 2–4 sentences
 4. `## Stories` — at least one story using the exact story template
@@ -69,9 +71,12 @@ Open Questions: N
 ## Step 1 — Load Context
 
 1. Run `ls .claude/artifacts/sprints/` → determine next sprint number
-2. If `--investigation` flag present, read that file from `.claude/artifacts/investigations/`
-3. Read `shared/schema.ts` and `shared/buildState.ts`
-4. Read `CLAUDE.md`
+2. If `--discovery` flag present and file exists, read `.claude/artifacts/discoveries/<filename>`. Extract: Target User, Core Problem, Success Signal, Hard Constraints, Out of Scope. Use these directly to write acceptance criteria and Definition of Done.
+3. If `--investigation` flag present, read that file from `.claude/artifacts/investigations/`
+4. Read `shared/schema.ts` and `shared/buildState.ts`
+5. Read `CLAUDE.md`
+
+**Discovery context usage:** if a discovery file was provided, the "As a [user type]" in every story must match the discovery's Target User. Acceptance criteria must cover the discovery's Success Signal. The "Out of scope" field in every story must include items from the discovery's Out of Scope section.
 
 ## Step 2 — Determine Sprint Number
 

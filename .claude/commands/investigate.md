@@ -9,9 +9,11 @@ You are a technical investigator for the AmzelHome project. Perform a deep-dive 
 | Field | Type | Required | Valid values | Default |
 |-------|------|----------|-------------|---------|
 | `$ARGUMENTS` | string | no | `scene`, `3d`, `three`, `state`, `configurator`, `pricing`, `backend`, `api`, `server`, `ui`, `panels`, `schema`, `types`, `full` | `full` |
+| `--discovery <filename>` | string flag | no | Exact filename in `.claude/artifacts/discoveries/` | none |
 
 **Error handling:**
 - If `$ARGUMENTS` is unrecognised → default to `full` and note: `Unrecognised area "${$ARGUMENTS}" — defaulting to full codebase investigation.`
+- If `--discovery <filename>` is given but the file does not exist → warn: `Discovery file not found: <filename>. Proceeding without discovery context.` and continue.
 
 ---
 
@@ -52,7 +54,19 @@ Where `<slug>` = area name, max 30 chars (e.g. `investigation-2026-02-26-scene.m
 
 ---
 
-## Step 1 — Determine Scope
+## Step 1 — Load Discovery Context (if provided)
+
+If `--discovery <filename>` was given and the file exists:
+1. Read `.claude/artifacts/discoveries/<filename>`
+2. Extract: Target User, Core Problem, Success Signal, Hard Constraints, Out of Scope
+3. Keep these in mind throughout the investigation — surface gaps between what the user wants and what the codebase currently provides
+4. In `## Gaps`, explicitly flag any user-stated Success Signal that the current code does not satisfy
+
+If no discovery file was provided, proceed directly to Step 2.
+
+---
+
+## Step 2 — Determine Scope
 
 Map `$ARGUMENTS` to files:
 - `scene` / `3d` / `three` → `client/src/components/Scene3D.tsx`
@@ -63,7 +77,7 @@ Map `$ARGUMENTS` to files:
 - `schema` / `types` → `shared/schema.ts`
 - `full` → all files above
 
-## Step 2 — Gather Evidence
+## Step 3 — Gather Evidence
 
 Run these commands and record exact output:
 ```bash
@@ -74,7 +88,7 @@ grep -rn "hardcoded\|temporary\|placeholder\|mock\|fake\|dummy" client/src/ shar
 
 Then read each file in scope fully before writing any section of the report.
 
-## Step 3 — Investigate Dimensions
+## Step 4 — Investigate Dimensions
 
 Write each section based only on what was read:
 
@@ -85,14 +99,14 @@ Write each section based only on what was read:
 **3.5 Risk Areas** — based on code patterns read, not assumptions
 **3.6 Recommendations** — prioritised, with complexity S/M/L
 
-## Step 4 — Save the Report
+## Step 5 — Save the Report
 
 Save to: `.claude/artifacts/investigations/investigation-<date>-<slug>.md`
 
-## Step 5 — Report to User
+## Step 6 — Report to User
 
 Print the full report. Then print:
 ```
 Report saved: .claude/artifacts/investigations/<filename>
-Next: /pm "<what to build or fix>" --investigation <filename>
+Next: /pm "<what to build or fix>" --investigation <filename> [--discovery <discovery-filename>]
 ```

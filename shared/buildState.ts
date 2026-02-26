@@ -1,4 +1,4 @@
-import type { BuildState, BuildStep, Frame, Door } from './schema';
+import type { BuildState, BuildStep, Frame, Door, CornerFrame } from './schema';
 import { CORNER_FRAME_WIDTH } from './schema';
 
 export function canAccessStep(state: BuildState, step: BuildStep): boolean {
@@ -37,9 +37,9 @@ export function calculateTotalWidth(frames: Frame[]): number {
     if (frame.type === 'regular') {
       total += frame.width;
     } else {
-      // Corner frames: only the 50cm front piece counts for horizontal width
+      // Corner frames: only the front-facing piece counts for horizontal width
       // The 100cm arm extends perpendicular (left or right)
-      total += 50;
+      total += CORNER_FRAME_WIDTH;
     }
   }
   return total;
@@ -50,11 +50,11 @@ export function canPlaceCornerFrame(
   orientation: 'left' | 'right'
 ): boolean {
   // Check for existing corners by their orientation property
-  const hasLeftCorner = frames.some(f => 
-    f.type === 'corner' && (f as any).orientation === 'left'
+  const hasLeftCorner = frames.some(f =>
+    f.type === 'corner' && (f as CornerFrame).orientation === 'left'
   );
-  const hasRightCorner = frames.some(f => 
-    f.type === 'corner' && (f as any).orientation === 'right'
+  const hasRightCorner = frames.some(f =>
+    f.type === 'corner' && (f as CornerFrame).orientation === 'right'
   );
   
   if (orientation === 'left' && hasLeftCorner) return false;

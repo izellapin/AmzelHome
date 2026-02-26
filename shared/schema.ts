@@ -25,14 +25,24 @@ export type Width = 50 | 75 | 100;
 
 export type FrameType = 'regular' | 'corner';
 export type DoorType = 'hinged' | 'sliding';
-export type HandleType = 'metal' | 'leather' | 'integrated';
+export type HandleType = 'bar-small' | 'bar-large' | 'knob-round' | 'knob-square' | 'none';
+export type HandleColor = 'silver' | 'black' | 'brass' | 'white';
+
+export interface HandleDefinition {
+  id: HandleType;
+  name: string;
+  description: string;
+  lengthMm?: number;
+  availableColors: HandleColor[];
+  price: number;
+}
 
 export interface FrameBase {
   id: string;
   type: FrameType;
   depth: Depth;
   height: Height;
-  color: 'white' | 'beige' | 'gray';
+  color: 'white' | 'beige' | 'gray' | 'dark-gray';
   x: number;
 }
 
@@ -46,8 +56,8 @@ export interface CornerFrame extends FrameBase {
   orientation: 'left' | 'right';
 }
 
-// Corner frames have a fixed standard width
-export const CORNER_FRAME_WIDTH = 100 as const;
+// Corner frames have a fixed standard width (IKEA PAX corner add-on: 53cm / 20⅞")
+export const CORNER_FRAME_WIDTH = 53 as const;
 
 export type Frame = RegularFrame | CornerFrame;
 
@@ -56,18 +66,18 @@ export interface Door {
   frameId: string;
   type: DoorType;
   panelWidth?: Width;
-  style: 'plain' | 'mirror' | 'glass';
-  color: 'white' | 'beige' | 'gray' | 'black';
+  style: 'plain' | 'mirror' | 'glass' | 'frosted-glass' | 'wood-effect';
+  color: 'white' | 'beige' | 'gray' | 'black' | 'dark-gray';
 }
 
 export interface Handle {
   id: string;
   doorId: string;
   type: HandleType;
-  color: 'silver' | 'black' | 'brass' | 'leather';
+  color: HandleColor;
 }
 
-export type InteriorItemType = 'shelf' | 'drawer' | 'rail' | 'basket';
+export type InteriorItemType = 'shelf' | 'drawer' | 'rail' | 'basket' | 'shoe-shelf' | 'pull-out-tray';
 
 export interface InteriorItem {
   id: string;

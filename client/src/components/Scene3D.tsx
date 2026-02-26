@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Frame, InteriorItem, Door } from "@shared/schema";
+import type { Frame, InteriorItem, Door, Handle } from "@shared/schema";
 import { CORNER_FRAME_WIDTH } from "@shared/schema";
 
 interface Scene3DProps {
   frames: Frame[];
   interiors: InteriorItem[];
   doors: Door[];
+  handles: Handle[];
   selectedFrameId?: string;
   onReorderFrames?: (frameIds: string[]) => void;
   onSelectFrame?: (frameId: string) => void;
@@ -18,19 +19,20 @@ function getFrameWidth(frame: Frame): number {
   if (frame.type === 'regular') {
     return frame.width;
   } else {
-    // Corner frames: only count the 50cm front-facing piece
+    // Corner frames: only count the front-facing piece (53cm per IKEA spec)
     // The 100cm arm extends perpendicular (not horizontally)
-    return 50;
+    return CORNER_FRAME_WIDTH;
   }
 }
 
-export default function Scene3D({ 
-  frames, 
-  interiors, 
-  doors, 
+export default function Scene3D({
+  frames,
+  interiors,
+  doors,
+  handles,
   selectedFrameId,
   onReorderFrames,
-  onSelectFrame 
+  onSelectFrame
 }: Scene3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{
@@ -411,6 +413,7 @@ export default function Scene3D({
       white: { outer: 0xffffff, inner: 0xf5f5f5, roughness: 0.4 },
       beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
       gray: { outer: 0xa6a6a6, inner: 0x989898, roughness: 0.5 },
+      'dark-gray': { outer: 0x3d3d3d, inner: 0x2e2e2e, roughness: 0.55 },
     };
 
     const colorDef = colorDefs[color] || colorDefs.white;
@@ -580,29 +583,49 @@ export default function Scene3D({
             basketMesh.castShadow = true;
             basketMesh.receiveShadow = true;
             frameGroup.add(basketMesh);
+          } else if (interior.kind === 'shoe-shelf') {
+            const shoeShelfGeo = new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5);
+            const shoeShelfMesh = new THREE.Mesh(shoeShelfGeo, interiorMat);
+            shoeShelfMesh.rotation.z = 0.26; // ~15° angle for shoe display
+            shoeShelfMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
+            shoeShelfMesh.castShadow = true;
+            shoeShelfMesh.receiveShadow = true;
+            frameGroup.add(shoeShelfMesh);
+          } else if (interior.kind === 'pull-out-tray') {
+            const trayGeo = new THREE.BoxGeometry(frame.width - 5, 4, frame.depth - 5);
+            const trayMesh = new THREE.Mesh(trayGeo, new THREE.MeshStandardMaterial({
+              color: 0xf0ede8,
+              roughness: 0.7,
+              metalness: 0.05,
+            }));
+            trayMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
+            trayMesh.castShadow = true;
+            trayMesh.receiveShadow = true;
+            frameGroup.add(trayMesh);
           }
         });
 
         // Add doors
         const frameDoors = doors.filter(d => d.frameId === frame.id);
         frameDoors.forEach(door => {
-          const doorColorMap = {
+          const doorColorMap: Record<string, number> = {
             white: 0xf8f8f8,
             beige: 0xf0e5d8,
             gray: 0xaaaaaa,
             black: 0x222222,
+            'dark-gray': 0x3d3d3d,
           };
-          const doorColor = doorColorMap[door.color];
-          
+          const doorColor = doorColorMap[door.color] ?? 0xf8f8f8;
+
           let doorMat;
           if (door.style === 'mirror') {
-            doorMat = new THREE.MeshStandardMaterial({ 
+            doorMat = new THREE.MeshStandardMaterial({
               color: 0xcccccc,
               metalness: 0.9,
-              roughness: 0.1 
+              roughness: 0.1
             });
           } else if (door.style === 'glass') {
-            doorMat = new THREE.MeshPhysicalMaterial({ 
+            doorMat = new THREE.MeshPhysicalMaterial({
               color: doorColor,
               transparent: true,
               opacity: 0.3,
@@ -610,11 +633,26 @@ export default function Scene3D({
               roughness: 0.1,
               transmission: 0.7,
             });
+          } else if (door.style === 'frosted-glass') {
+            doorMat = new THREE.MeshPhysicalMaterial({
+              color: 0xdde8ee,
+              transparent: true,
+              opacity: 0.55,
+              roughness: 0.4,
+              metalness: 0.05,
+              transmission: 0.4,
+            });
+          } else if (door.style === 'wood-effect') {
+            doorMat = new THREE.MeshStandardMaterial({
+              color: 0xa0724a,
+              roughness: 0.85,
+              metalness: 0.0,
+            });
           } else {
-            doorMat = new THREE.MeshStandardMaterial({ 
+            doorMat = new THREE.MeshStandardMaterial({
               color: doorColor,
               roughness: 0.6,
-              metalness: 0.05 
+              metalness: 0.05
             });
           }
           
@@ -642,6 +680,55 @@ export default function Scene3D({
             doorMesh.receiveShadow = true;
             frameGroup.add(doorMesh);
           }
+
+          // Render handle on this door (if one exists)
+          const doorHandle = handles.find(h => h.doorId === door.id);
+          if (doorHandle && doorHandle.type !== 'none') {
+            const handleColorMap: Record<string, number> = {
+              silver: 0xc0c0c0,
+              black: 0x222222,
+              brass: 0xb5a642,
+              white: 0xf0f0f0,
+            };
+            const handleColor = handleColorMap[doorHandle.color] ?? 0xc0c0c0;
+            const handleMat = new THREE.MeshStandardMaterial({
+              color: handleColor,
+              metalness: 0.7,
+              roughness: 0.3,
+            });
+
+            // Door face Z position (front face of door panel)
+            const doorFaceZ = frame.depth / 2 + 3.0;
+            // Horizontal center of door
+            const doorCenterX = door.type === 'sliding'
+              ? frame.x + frameWidth / 2
+              : frame.x + (door.panelWidth ?? frameWidth) / 2;
+            const doorCenterY = frame.height / 2;
+
+            let handleMesh: THREE.Mesh | null = null;
+            if (doorHandle.type === 'bar-small') {
+              const geo = new THREE.CylinderGeometry(0.8, 0.8, 9.6, 8);
+              handleMesh = new THREE.Mesh(geo, handleMat);
+              handleMesh.position.set(doorCenterX, doorCenterY, doorFaceZ);
+            } else if (doorHandle.type === 'bar-large') {
+              const geo = new THREE.CylinderGeometry(0.8, 0.8, 25.6, 8);
+              handleMesh = new THREE.Mesh(geo, handleMat);
+              handleMesh.position.set(doorCenterX, doorCenterY, doorFaceZ);
+            } else if (doorHandle.type === 'knob-round') {
+              const geo = new THREE.SphereGeometry(1.5, 8, 8);
+              handleMesh = new THREE.Mesh(geo, handleMat);
+              handleMesh.position.set(doorCenterX, doorCenterY, doorFaceZ);
+            } else if (doorHandle.type === 'knob-square') {
+              const geo = new THREE.BoxGeometry(2.5, 2.5, 2.5);
+              handleMesh = new THREE.Mesh(geo, handleMat);
+              handleMesh.position.set(doorCenterX, doorCenterY, doorFaceZ);
+            }
+
+            if (handleMesh) {
+              handleMesh.castShadow = true;
+              frameGroup.add(handleMesh);
+            }
+          }
         });
 
       } else {
@@ -650,12 +737,13 @@ export default function Scene3D({
           white: { outer: 0xffffff, inner: 0xf5f5f5, roughness: 0.4 },
           beige: { outer: 0xe0d4b8, inner: 0xcec2a8, roughness: 0.5 },
           gray: { outer: 0xa6a6a6, inner: 0x989898, roughness: 0.5 },
+          'dark-gray': { outer: 0x3d3d3d, inner: 0x2e2e2e, roughness: 0.55 },
         };
         const colorDef = colorDefs[frame.color] || colorDefs.white;
         
         const panelThickness = 1.8;
-        const arm100Width = 100; // 100cm arm
-        const arm50Width = 50;   // 50cm arm
+        const arm100Width = 100; // 100cm perpendicular arm
+        const arm50Width = 53;   // 53cm front-facing arm (IKEA PAX spec)
         const depth = frame.depth; // 35 or 58cm - same for both arms
         const height = frame.height; // 201cm or 236cm
         const isRightCorner = frame.orientation === 'right';
@@ -858,7 +946,7 @@ export default function Scene3D({
       }
     }
 
-  }, [frames, interiors, doors, selectedFrameId]);
+  }, [frames, interiors, doors, handles, selectedFrameId]);
 
   return (
     <div 

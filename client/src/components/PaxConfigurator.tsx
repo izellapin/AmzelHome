@@ -218,6 +218,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
             frames={buildState.frames}
             interiors={buildState.interiors}
             doors={buildState.doors}
+            handles={buildState.handles}
             selectedFrameId={selectedFrameId}
             onReorderFrames={handleReorderFrames}
             onSelectFrame={setSelectedFrameId}

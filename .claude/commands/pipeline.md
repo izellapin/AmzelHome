@@ -9,9 +9,11 @@ You are the pipeline orchestrator. Run the full Discovery → Planning chain in 
 | Field | Type | Required | Valid values | Default |
 |-------|------|----------|-------------|---------|
 | `$ARGUMENTS` | string | **yes** | Any feature description, min 3 chars | — |
+| `--discovery <filename>` | string flag | no | Exact filename in `.claude/artifacts/discoveries/` | none — Phase 0 will run |
 
 **Error handling:**
-- If `$ARGUMENTS` is empty or fewer than 3 chars → stop and output: `Error: /pipeline requires a feature description. Example: /pipeline "add drawer animation"`
+- If `$ARGUMENTS` is empty or fewer than 3 chars → stop: `Error: /pipeline requires a feature description. Example: /pipeline "add drawer animation"`
+- If `--discovery <filename>` is given but the file does not exist → stop: `Error: Discovery file not found: .claude/artifacts/discoveries/<filename>. Run /discover first.`
 - Do NOT proceed with an empty argument.
 
 ---
@@ -23,6 +25,7 @@ You are the pipeline orchestrator. Run the full Discovery → Planning chain in 
 **Required final output** (printed after all phases complete):
 ```
 === Pipeline Complete ===
+Discovery:     .claude/artifacts/discoveries/<filename>
 Investigation: .claude/artifacts/investigations/<filename>
 Sprint:        .claude/artifacts/sprints/<filename>
 Status:        READY | BLOCKED (N ESCALATE questions)
@@ -40,9 +43,10 @@ Next: /orchestrate "<story 1 title>"
 
 ## Anti-Hallucination Rules
 - NEVER announce a phase as complete without actually executing it
-- NEVER fabricate the investigation filename — use the exact filename saved by `/investigate`
+- NEVER fabricate any artifact filename — use the exact filenames saved by each agent
 - NEVER fabricate the sprint number — use the exact filename saved by `/pm`
 - NEVER mark sprint as READY if Boss has unresolved ESCALATE questions
+- NEVER skip Phase 0 unless `--discovery <filename>` was explicitly provided and the file exists
 - If a chained agent step fails, stop and report the failure — do NOT continue to the next phase
 
 ---
@@ -51,17 +55,33 @@ Next: /orchestrate "<story 1 title>"
 
 Work through each phase in order. Announce each phase before starting it.
 
+---
+
+## Phase 0 — Discover
+
+Print: `--- Phase 0: Discover ---`
+
+**Skip condition:** if `--discovery <filename>` was provided AND the file exists → print `Phase 0 skipped — discovery file provided: <filename>.` and record that filename. Proceed to Phase 1.
+
+**Otherwise:** read `.claude/commands/discover.md` and execute it in full with `$ARGUMENTS`.
+
+Record the exact filename saved by the discovery agent. Use it in Phase 1 and Phase 3.
+
+---
+
 ## Phase 1 — Investigate
 
 Print: `--- Phase 1: Investigate ---`
 
-Read `.claude/commands/investigate.md` and execute it with the area mapped from `$ARGUMENTS`:
-- Mentions 3D, scene, drag, camera → area = `scene`
-- Mentions pricing, cost, price → area = `pricing`
-- Mentions auth, user, login → area = `backend`
-- Mentions UI, panel, step, button → area = `ui`
-- Mentions state, build, configurator → area = `state`
-- Otherwise → area = `full`
+Read `.claude/commands/investigate.md` and execute it with:
+- Area mapped from `$ARGUMENTS`:
+  - Mentions 3D, scene, drag, camera → area = `scene`
+  - Mentions pricing, cost, price → area = `pricing`
+  - Mentions auth, user, login → area = `backend`
+  - Mentions UI, panel, step, button → area = `ui`
+  - Mentions state, build, configurator → area = `state`
+  - Otherwise → area = `full`
+- Flag: `--discovery <filename from Phase 0>`
 
 Record the exact filename saved. Use it in Phase 3.
 
@@ -85,6 +105,7 @@ Print: `--- Phase 3: Plan ---`
 Read `.claude/commands/pm.md` and execute with:
 - Feature request: `$ARGUMENTS`
 - Flag: `--investigation <exact filename from Phase 1>`
+- Flag: `--discovery <exact filename from Phase 0>`
 
 The PM agent saves the sprint and auto-chains to Boss (Step 6 of pm.md).
 

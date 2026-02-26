@@ -16,6 +16,7 @@ App: http://localhost:5001
 ### Discovery
 | Command | When to use |
 |---------|-------------|
+| `/discover <feature>` | **Start here** — interactive Q&A elicits requirements before any planning |
 | `/search <topic>` | Market research, competitor analysis, UX patterns, technical solutions |
 | `/investigate <area>` | Deep-dive any codebase area — produces Investigation Report |
 | `/scene-audit` | Audit `Scene3D.tsx` for memory leaks, geometry bugs, convention violations |

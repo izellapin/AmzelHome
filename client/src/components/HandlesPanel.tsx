@@ -3,11 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
-import type { Door, Handle, HandleType } from "@shared/schema";
-import { HANDLE_PRICES } from "@shared/pricing";
+import type { Door, Handle, HandleType, HandleColor } from "@shared/schema";
+import { HANDLE_CATALOG } from "@shared/pricing";
 
 interface HandlesPanelProps {
   doors: Door[];
@@ -16,6 +15,13 @@ interface HandlesPanelProps {
   onRemoveHandle: (handleId: string) => void;
 }
 
+const COLOR_SWATCH: Record<HandleColor, string> = {
+  silver: 'bg-gray-300',
+  black: 'bg-gray-900',
+  brass: 'bg-yellow-600',
+  white: 'bg-white border border-gray-300',
+};
+
 export default function HandlesPanel({
   doors,
   handles,
@@ -23,20 +29,30 @@ export default function HandlesPanel({
   onRemoveHandle,
 }: HandlesPanelProps) {
   const [selectedDoorId, setSelectedDoorId] = useState<string>("");
-  const [handleType, setHandleType] = useState<HandleType>('metal');
-  const [color, setColor] = useState<'silver' | 'black' | 'brass' | 'leather'>('silver');
+  const [handleType, setHandleType] = useState<HandleType>('bar-small');
+  const [color, setColor] = useState<HandleColor>('silver');
 
-  const handlePrice = HANDLE_PRICES[handleType];
+  const catalogEntry = HANDLE_CATALOG[handleType];
+  const availableColors = catalogEntry.availableColors;
+
+  // Reset color if not available for newly selected type
+  const safeColor = availableColors.includes(color) ? color : (availableColors[0] ?? 'silver');
 
   const handleAddHandle = () => {
     if (!selectedDoorId) return;
-    
-    const handle: Omit<Handle, 'id'> = {
+    onAddHandle({
       doorId: selectedDoorId,
       type: handleType,
-      color,
-    };
-    onAddHandle(handle);
+      color: safeColor,
+    });
+  };
+
+  const handleSelectType = (type: HandleType) => {
+    setHandleType(type);
+    const entry = HANDLE_CATALOG[type];
+    if (!entry.availableColors.includes(color) && entry.availableColors.length > 0) {
+      setColor(entry.availableColors[0]);
+    }
   };
 
   return (
@@ -44,9 +60,7 @@ export default function HandlesPanel({
       <Card>
         <CardHeader>
           <CardTitle>Add Handles</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Add handles to your doors
-          </p>
+          <p className="text-sm text-muted-foreground">Add handles to your doors</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
@@ -69,55 +83,70 @@ export default function HandlesPanel({
             <>
               <div className="space-y-2">
                 <Label>Handle Type</Label>
-                <RadioGroup value={handleType} onValueChange={(v) => setHandleType(v as HandleType)}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="metal" id="handle-metal" data-testid="radio-handle-metal" />
-                    <Label htmlFor="handle-metal">Metal ${HANDLE_PRICES.metal}</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="leather" id="handle-leather" data-testid="radio-handle-leather" />
-                    <Label htmlFor="handle-leather">Leather ${HANDLE_PRICES.leather}</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="integrated" id="handle-integrated" data-testid="radio-handle-integrated" />
-                    <Label htmlFor="handle-integrated">Integrated (Free)</Label>
-                  </div>
-                </RadioGroup>
+                <div className="grid grid-cols-1 gap-2">
+                  {(Object.values(HANDLE_CATALOG) as typeof HANDLE_CATALOG[HandleType][]).map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => handleSelectType(entry.id)}
+                      data-testid={`handle-card-${entry.id}`}
+                      className={`text-left p-3 border rounded-lg transition-all hover-elevate ${
+                        handleType === entry.id
+                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                          : 'border-border'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="font-medium text-sm">{entry.name}</span>
+                          <p className="text-xs text-muted-foreground mt-0.5">{entry.description}</p>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          {entry.lengthMm && (
+                            <Badge variant="outline" className="text-xs">{entry.lengthMm}mm</Badge>
+                          )}
+                          <span className="text-sm font-semibold">
+                            {entry.price === 0 ? 'Free' : `$${entry.price}`}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {handleType !== 'integrated' && (
+              {availableColors.length > 0 && (
                 <div className="space-y-2">
                   <Label>Color</Label>
-                  <RadioGroup value={color} onValueChange={(v) => setColor(v as any)}>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="silver" id="color-silver" data-testid="radio-handle-color-silver" />
-                      <Label htmlFor="color-silver">Silver</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="black" id="color-black" data-testid="radio-handle-color-black" />
-                      <Label htmlFor="color-black">Black</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="brass" id="color-brass" data-testid="radio-handle-color-brass" />
-                      <Label htmlFor="color-brass">Brass</Label>
-                    </div>
-                    {handleType === 'leather' && (
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="leather" id="color-leather" data-testid="radio-handle-color-leather" />
-                        <Label htmlFor="color-leather">Brown Leather</Label>
-                      </div>
-                    )}
-                  </RadioGroup>
+                  <div className="flex gap-3 flex-wrap">
+                    {availableColors.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setColor(c)}
+                        data-testid={`handle-color-swatch-${c}`}
+                        title={c.charAt(0).toUpperCase() + c.slice(1)}
+                        className={`w-8 h-8 rounded-full transition-all ${COLOR_SWATCH[c]} ${
+                          safeColor === c
+                            ? 'ring-2 ring-offset-2 ring-primary'
+                            : 'hover:ring-2 hover:ring-offset-1 hover:ring-muted-foreground'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground capitalize">{safeColor}</p>
                 </div>
               )}
 
               <div className="flex justify-between items-center pt-4 border-t">
                 <span className="font-semibold">Price:</span>
-                <span className="text-lg font-bold" data-testid="text-handle-price">${handlePrice}</span>
+                <span className="text-lg font-bold" data-testid="text-handle-price">
+                  {catalogEntry.price === 0 ? 'Free' : `$${catalogEntry.price}`}
+                </span>
               </div>
 
-              <Button 
-                onClick={handleAddHandle} 
+              <Button
+                onClick={handleAddHandle}
                 className="w-full"
                 data-testid="button-add-handle"
               >
@@ -141,8 +170,11 @@ export default function HandlesPanel({
                 data-testid={`handle-item-${idx}`}
               >
                 <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{handle.type}</Badge>
-                  <span className="text-sm">{handle.color}</span>
+                  <Badge variant="secondary">{HANDLE_CATALOG[handle.type]?.name ?? handle.type}</Badge>
+                  {handle.color && (
+                    <div className={`w-4 h-4 rounded-full ${COLOR_SWATCH[handle.color]}`} />
+                  )}
+                  <span className="text-sm capitalize">{handle.color}</span>
                 </div>
                 <Button
                   variant="ghost"
