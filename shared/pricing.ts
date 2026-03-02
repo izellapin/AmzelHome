@@ -21,18 +21,23 @@ export const CORNER_FRAME_PRICES: Record<Height, Record<Depth, number>> = {
 };
 
 export const DOOR_PRICES: Record<string, number> = {
+  'plain-25': 35,
   'plain-50': 55,
   'plain-75': 75,
   'plain-100': 110,
+  'mirror-25': 55,
   'mirror-50': 85,
   'mirror-75': 115,
   'mirror-100': 150,
+  'glass-25': 60,
   'glass-50': 95,
   'glass-75': 125,
   'glass-100': 165,
+  'frosted-glass-25': 65,
   'frosted-glass-50': 105,
   'frosted-glass-75': 140,
   'frosted-glass-100': 175,
+  'wood-effect-25': 50,
   'wood-effect-50': 90,
   'wood-effect-75': 120,
   'wood-effect-100': 155,

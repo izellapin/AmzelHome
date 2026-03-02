@@ -44,6 +44,8 @@ export interface FrameBase {
   height: Height;
   color: 'white' | 'beige' | 'gray' | 'dark-gray';
   x: number;
+  /** Which wall this frame is mounted on. 'front' (default) = X axis; 'left-side' / 'right-side' = Z axis from respective corner. */
+  wall?: 'front' | 'left-side' | 'right-side';
 }
 
 export interface RegularFrame extends FrameBase {
@@ -65,7 +67,8 @@ export interface Door {
   id: string;
   frameId: string;
   type: DoorType;
-  panelWidth?: Width;
+  panelWidth?: number;  // cm — 25 | 50; determined by frame width
+  hinge?: 'left' | 'right';
   style: 'plain' | 'mirror' | 'glass' | 'frosted-glass' | 'wood-effect';
   color: 'white' | 'beige' | 'gray' | 'black' | 'dark-gray';
 }

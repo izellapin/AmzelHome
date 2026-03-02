@@ -89,6 +89,7 @@ Test requirements:
 - 3 minimum `it` blocks: happy path, edge case, failure/error
 - Import only from the actual source file path
 - No mocking unless the function is genuinely impure
+- **Self-contained** — each `it` block creates its own input data; no test reads state set by another test. Never use shared `let` variables mutated across tests.
 
 ## Step 5 — Run Tests
 

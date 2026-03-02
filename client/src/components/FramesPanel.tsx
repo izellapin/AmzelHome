@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Trash2, Info } from "lucide-react";
+import { Trash2, Info, GripVertical, Lock } from "lucide-react";
 import type { Frame, RegularFrame, CornerFrame, Width, Height, Depth } from "@shared/schema";
 import { FRAME_PRICES, CORNER_FRAME_PRICES } from "@shared/pricing";
 import { CORNER_FRAME_WIDTH } from "@shared/schema";
@@ -20,6 +20,7 @@ interface FramesPanelProps {
   onRemoveFrame: (frameId: string) => void;
   onSelectFrame: (frameId: string) => void;
   onReorderFrames: (frameIds: string[]) => void;
+  onMoveFrameWall?: (frameId: string, targetWall: 'front' | 'left-side' | 'right-side') => void;
   onUpdateGlobalDimensions: (height?: number, depth?: number) => void;
 }
 
@@ -32,11 +33,104 @@ export default function FramesPanel({
   onRemoveFrame,
   onSelectFrame,
   onReorderFrames,
+  onMoveFrameWall,
   onUpdateGlobalDimensions,
 }: FramesPanelProps) {
   const [regularWidth, setRegularWidth] = useState<Width>(100);
   const [cornerOrientation, setCornerOrientation] = useState<'left' | 'right'>('left');
   const [color, setColor] = useState<'white' | 'beige' | 'gray' | 'dark-gray'>('white');
+
+  const [targetWall, setTargetWall] = useState<'front' | 'left-side' | 'right-side'>('front');
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dragSection, setDragSection] = useState<'front' | 'right-side' | 'left-side' | null>(null);
+  const [sectionDragOver, setSectionDragOver] = useState<'front' | 'right-side' | 'left-side' | null>(null);
+
+  const leftCorner = frames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'left');
+  const rightCorner = frames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'right');
+  const hasLeftCorner = !!leftCorner;
+  const hasRightCorner = !!rightCorner;
+  const frontRegular = frames.filter(f => f.type === 'regular' && f.wall !== 'left-side' && f.wall !== 'right-side').sort((a, b) => a.x - b.x);
+  const rightSideWall = frames.filter(f => f.wall === 'right-side').sort((a, b) => a.x - b.x);
+  const leftSideWall = frames.filter(f => f.wall === 'left-side').sort((a, b) => a.x - b.x);
+
+  // Revert targetWall if its corner was removed
+  const effectiveTargetWall: 'front' | 'left-side' | 'right-side' =
+    (targetWall === 'right-side' && !hasRightCorner) || (targetWall === 'left-side' && !hasLeftCorner)
+      ? 'front'
+      : targetWall;
+
+  const clearDrag = () => {
+    setDraggedId(null); setDragOverId(null); setDragSection(null); setSectionDragOver(null);
+  };
+
+  const handleListDragStart = (e: React.DragEvent, frameId: string, section: 'front' | 'right-side' | 'left-side') => {
+    setDraggedId(frameId);
+    setDragSection(section);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleListDragOver = (e: React.DragEvent, frameId: string) => {
+    e.preventDefault();
+    e.stopPropagation(); // prevent section-level handler from firing simultaneously
+    e.dataTransfer.dropEffect = 'move';
+    if (frameId !== dragOverId) setDragOverId(frameId);
+    setSectionDragOver(null);
+  };
+
+  const handleListDrop = (e: React.DragEvent, targetId: string, targetSection: 'front' | 'right-side' | 'left-side') => {
+    e.preventDefault();
+    if (!draggedId || draggedId === targetId) { clearDrag(); return; }
+
+    if (dragSection === targetSection) {
+      // Same-section reorder
+      const sectionFrames =
+        targetSection === 'front' ? [...frontRegular]
+        : targetSection === 'right-side' ? [...rightSideWall]
+        : [...leftSideWall];
+      const fromIdx = sectionFrames.findIndex(f => f.id === draggedId);
+      const toIdx = sectionFrames.findIndex(f => f.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) { clearDrag(); return; }
+      const reordered = [...sectionFrames];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+      const newOrder = [
+        ...(leftCorner ? [leftCorner.id] : []),
+        ...(targetSection === 'front' ? reordered : frontRegular).map(f => f.id),
+        ...(rightCorner ? [rightCorner.id] : []),
+        ...(targetSection === 'right-side' ? reordered : rightSideWall).map(f => f.id),
+        ...(targetSection === 'left-side' ? reordered : leftSideWall).map(f => f.id),
+      ];
+      onReorderFrames(newOrder);
+    } else {
+      // Cross-wall move
+      const draggedFrame = frames.find(f => f.id === draggedId);
+      if (!draggedFrame || draggedFrame.type !== 'regular') { clearDrag(); return; }
+      if (targetSection === 'right-side' && !hasRightCorner) { clearDrag(); return; }
+      if (targetSection === 'left-side' && !hasLeftCorner) { clearDrag(); return; }
+      if (onMoveFrameWall) onMoveFrameWall(draggedId, targetSection);
+    }
+    clearDrag();
+  };
+
+  const handleSectionDragOver = (e: React.DragEvent, section: 'front' | 'right-side' | 'left-side') => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragSection !== section) setSectionDragOver(section);
+  };
+
+  const handleSectionDrop = (e: React.DragEvent, targetSection: 'front' | 'right-side' | 'left-side') => {
+    e.preventDefault();
+    if (!draggedId || dragSection === targetSection) { clearDrag(); return; }
+    const draggedFrame = frames.find(f => f.id === draggedId);
+    if (!draggedFrame || draggedFrame.type !== 'regular') { clearDrag(); return; }
+    if (targetSection === 'right-side' && !hasRightCorner) { clearDrag(); return; }
+    if (targetSection === 'left-side' && !hasLeftCorner) { clearDrag(); return; }
+    if (onMoveFrameWall) onMoveFrameWall(draggedId, targetSection);
+    clearDrag();
+  };
+
+  const handleListDragEnd = () => { clearDrag(); };
 
   const regularPrice = FRAME_PRICES[regularWidth][globalHeight][globalDepth];
   const cornerPrice = CORNER_FRAME_PRICES[globalHeight][globalDepth];
@@ -45,6 +139,7 @@ export default function FramesPanel({
   const canAddRightCorner = canPlaceCornerFrame(frames, 'right');
 
   const handleAddRegularFrame = () => {
+    const wall = effectiveTargetWall !== 'front' ? effectiveTargetWall : undefined;
     const frame: Omit<RegularFrame, 'id'> = {
       type: 'regular',
       width: regularWidth,
@@ -52,6 +147,7 @@ export default function FramesPanel({
       depth: globalDepth,
       color,
       x: 0,
+      ...(wall ? { wall } : {}),
     };
     onAddFrame(frame);
   };
@@ -184,6 +280,30 @@ export default function FramesPanel({
                 </RadioGroup>
               </div>
 
+              {(hasLeftCorner || hasRightCorner) && (
+                <div className="space-y-2">
+                  <Label>Target Wall</Label>
+                  <RadioGroup value={effectiveTargetWall} onValueChange={(v) => setTargetWall(v as typeof targetWall)}>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="front" id="wall-front" />
+                      <Label htmlFor="wall-front">Front wall</Label>
+                    </div>
+                    {hasLeftCorner && (
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="left-side" id="wall-left-side" />
+                        <Label htmlFor="wall-left-side">Left side wall</Label>
+                      </div>
+                    )}
+                    {hasRightCorner && (
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="right-side" id="wall-right-side" />
+                        <Label htmlFor="wall-right-side">Right side wall</Label>
+                      </div>
+                    )}
+                  </RadioGroup>
+                </div>
+              )}
+
               <div className="p-3 bg-muted/50 rounded-md space-y-1">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Dimensions:</span>
@@ -195,12 +315,12 @@ export default function FramesPanel({
                 </div>
               </div>
 
-              <Button 
-                onClick={handleAddRegularFrame} 
+              <Button
+                onClick={handleAddRegularFrame}
                 className="w-full"
                 data-testid="button-add-regular-frame"
               >
-                Add Regular Frame
+                Add {effectiveTargetWall === 'left-side' ? 'Left Side' : effectiveTargetWall === 'right-side' ? 'Right Side' : 'Regular'} Frame
               </Button>
             </TabsContent>
 
@@ -283,39 +403,122 @@ export default function FramesPanel({
           <CardHeader>
             <CardTitle>Current Frames ({frames.length})</CardTitle>
             <p className="text-xs text-muted-foreground mt-1">
-              Drag frames in 3D preview to reposition
+              Drag to reorder — drag between sections to move walls
             </p>
           </CardHeader>
           <CardContent className="space-y-2">
-            {frames.map((frame, idx) => (
+            {/* Front wall — accepts cross-section drops */}
+            <div
+              onDragOver={(e) => handleSectionDragOver(e, 'front')}
+              onDragLeave={() => setSectionDragOver(null)}
+              onDrop={(e) => handleSectionDrop(e, 'front')}
+              className={`rounded-lg transition-colors ${sectionDragOver === 'front' ? 'bg-primary/5 ring-1 ring-primary/30' : ''}`}
+            >
+              {[
+                ...(leftCorner ? [{ frame: leftCorner, draggable: false, section: 'front' as const }] : []),
+                ...frontRegular.map(f => ({ frame: f, draggable: true, section: 'front' as const })),
+                ...(rightCorner ? [{ frame: rightCorner, draggable: false, section: 'front' as const }] : []),
+              ].map(({ frame, draggable, section }) => {
+                const idx = frames.findIndex(f => f.id === frame.id);
+                const isDragging = draggedId === frame.id;
+                const isDragOver = dragOverId === frame.id;
+                return (
+                  <div
+                    key={frame.id}
+                    className={`flex items-center justify-between p-3 border rounded-lg transition-all hover-elevate mb-1 ${
+                      draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                    } ${selectedFrameId === frame.id ? 'border-primary bg-primary/5' : ''} ${
+                      isDragging ? 'opacity-40' : ''
+                    } ${isDragOver ? 'border-2 border-primary bg-primary/10' : ''}`}
+                    draggable={draggable}
+                    onDragStart={draggable ? (e) => handleListDragStart(e, frame.id, section) : undefined}
+                    onDragOver={(e) => handleListDragOver(e, frame.id)}
+                    onDrop={(e) => handleListDrop(e, frame.id, section)}
+                    onDragEnd={handleListDragEnd}
+                    onClick={() => onSelectFrame(frame.id)}
+                    data-testid={`frame-item-${idx}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {draggable
+                        ? <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
+                        : <Lock className="h-4 w-4 text-muted-foreground shrink-0" />
+                      }
+                      <Badge variant="secondary">
+                        {frame.type === 'regular' ? `${frame.width}cm` : `Corner ${(frame as CornerFrame).orientation}`}
+                      </Badge>
+                      <span className="text-sm">
+                        H:{frame.height} D:{frame.depth} {frame.color}
+                      </span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveFrame(frame.id);
+                      }}
+                      data-testid={`button-remove-frame-${idx}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Side wall sections — shown when the corner exists, even if empty */}
+            {([
+              { label: 'Right side wall', sideFrames: rightSideWall, section: 'right-side' as const, hasCorner: hasRightCorner },
+              { label: 'Left side wall', sideFrames: leftSideWall, section: 'left-side' as const, hasCorner: hasLeftCorner },
+            ]).map(({ label, sideFrames, section, hasCorner }) => hasCorner && (
               <div
-                key={frame.id}
-                className={`flex items-center justify-between p-3 border rounded-lg cursor-pointer transition-all hover-elevate ${
-                  selectedFrameId === frame.id ? 'border-primary bg-primary/5' : ''
-                }`}
-                onClick={() => onSelectFrame(frame.id)}
-                data-testid={`frame-item-${idx}`}
+                key={section}
+                onDragOver={(e) => handleSectionDragOver(e, section)}
+                onDragLeave={() => setSectionDragOver(null)}
+                onDrop={(e) => handleSectionDrop(e, section)}
+                className={`rounded-lg transition-colors pt-1 ${sectionDragOver === section ? 'bg-primary/5 ring-1 ring-primary/30' : ''}`}
               >
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">
-                    {frame.type === 'regular' ? `${frame.width}cm` : 'Corner'}
-                  </Badge>
-                  <span className="text-sm">
-                    H:{frame.height} D:{frame.depth} {frame.color}
-                  </span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveFrame(frame.id);
-                  }}
-                  data-testid={`button-remove-frame-${idx}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                <p className="text-xs font-medium text-muted-foreground pl-1 pb-1">{label}</p>
+                {sideFrames.length === 0 ? (
+                  <div className="border border-dashed rounded-lg p-3 text-xs text-muted-foreground text-center">
+                    Drop a frame here to move it to this wall
+                  </div>
+                ) : sideFrames.map(frame => {
+                  const idx = frames.findIndex(f => f.id === frame.id);
+                  const isDragging = draggedId === frame.id;
+                  const isDragOver = dragOverId === frame.id;
+                  return (
+                    <div
+                      key={frame.id}
+                      className={`flex items-center justify-between p-3 border rounded-lg transition-all hover-elevate cursor-grab active:cursor-grabbing mb-1 ${
+                        selectedFrameId === frame.id ? 'border-primary bg-primary/5' : ''
+                      } ${isDragging ? 'opacity-40' : ''} ${isDragOver ? 'border-2 border-primary bg-primary/10' : ''}`}
+                      draggable
+                      onDragStart={(e) => handleListDragStart(e, frame.id, section)}
+                      onDragOver={(e) => handleListDragOver(e, frame.id)}
+                      onDrop={(e) => handleListDrop(e, frame.id, section)}
+                      onDragEnd={handleListDragEnd}
+                      onClick={() => onSelectFrame(frame.id)}
+                      data-testid={`frame-item-${idx}`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
+                        <Badge variant="secondary">{frame.type === 'regular' ? `${frame.width}cm` : 'Corner'}</Badge>
+                        <span className="text-sm">H:{frame.height} D:{frame.depth} {frame.color}</span>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0"
+                        onClick={(e) => { e.stopPropagation(); onRemoveFrame(frame.id); }}
+                        data-testid={`button-remove-frame-${idx}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </CardContent>

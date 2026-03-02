@@ -31,9 +31,14 @@ export function getStepDisabledReason(state: BuildState, step: BuildStep): strin
   }
 }
 
+export function getFrameWidth(frame: Frame): number {
+  return frame.type === 'regular' ? frame.width : CORNER_FRAME_WIDTH;
+}
+
 export function calculateTotalWidth(frames: Frame[]): number {
   let total = 0;
   for (const frame of frames) {
+    if (frame.wall === 'left-side' || frame.wall === 'right-side') continue; // Side-wall frames extend in Z, not X
     if (frame.type === 'regular') {
       total += frame.width;
     } else {

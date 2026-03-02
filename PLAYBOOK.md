@@ -8,7 +8,8 @@ The AI-assisted Software Development Lifecycle (ASDLC) for AmzelHome. This docum
 
 | Agent | Command | Role | Input | Output | Auto-chains to |
 |-------|---------|------|-------|--------|----------------|
-| Pipeline | `/pipeline <feature>` | Full ASDLC runner | Feature description | Investigation + Sprint + Boss resolution | investigate → pm → boss |
+| Pipeline | `/pipeline <feature>` | Full ASDLC runner | Feature description | Discovery + Investigation + Sprint + Boss resolution | discover → investigate → pm → boss |
+| Discovery | `/discover <feature>` | Requirements elicitor | Feature description | Discovery artifact → `.claude/artifacts/discoveries/` | — |
 | Search | `/search <topic>` | Researcher | Free-text query | Search report → `.claude/artifacts/search/` | — |
 | Investigator | `/investigate <area>` | Technical analyst | Area or "full" | Investigation report → `.claude/artifacts/investigations/` | — |
 | Scene Auditor | `/scene-audit` | 3D specialist | *(reads Scene3D.tsx)* | Console findings | — |
@@ -31,17 +32,19 @@ The AI-assisted Software Development Lifecycle (ASDLC) for AmzelHome. This docum
 
 ### Phase 1 — Discovery
 
-**Goal:** Understand what exists, what's broken, what's missing.
+**Goal:** Elicit requirements, understand what exists, what's broken, what's missing.
 
 **Agents:**
-1. `/search <topic>` — optional, run when you need market or pattern context before investigating
-2. `/investigate <area>` — always run before planning a non-trivial feature
+1. `/discover <feature>` — **always run first** — interactive Q&A that produces a structured requirements artifact
+2. `/search <topic>` — optional, run when you need market or pattern context before investigating
+3. `/investigate <area>` — always run before planning a non-trivial feature
 
 **Outputs:**
+- `.claude/artifacts/discoveries/discovery-*.md`
 - `.claude/artifacts/search/search-*.md`
 - `.claude/artifacts/investigations/investigation-*.md`
 
-**Gate to Phase 2:** Investigation report exists and covers the relevant area.
+**Gate to Phase 2:** Discovery artifact exists; investigation report exists and covers the relevant area.
 
 ---
 
@@ -50,7 +53,7 @@ The AI-assisted Software Development Lifecycle (ASDLC) for AmzelHome. This docum
 **Goal:** Turn findings into a structured, actionable sprint.
 
 **Agents:**
-1. `/pm "<requirement>" --investigation <filename>` — writes the sprint brief
+1. `/pm "<requirement>" --discovery <filename> --investigation <filename>` — writes the sprint brief
 2. `/boss <sprint-file>` — resolves open questions; escalates only what it can't answer
 
 **Outputs:**
@@ -135,6 +138,8 @@ The AI-assisted Software Development Lifecycle (ASDLC) for AmzelHome. This docum
 
 ```
 .claude/artifacts/
+├── discoveries/
+│   └── discovery-YYYY-MM-DD-<slug>.md
 ├── investigations/
 │   └── investigation-YYYY-MM-DD-<slug>.md
 ├── sprints/
@@ -154,7 +159,7 @@ DRAFT → BOSS REVIEWED → READY → IN PROGRESS → COMPLETE
 
 | Gate | Condition | Who checks |
 |------|-----------|------------|
-| Discovery → Planning | Investigation report covers the area | Human |
+| Discovery → Planning | Discovery artifact exists; investigation report covers the area | Human |
 | Planning → Decomposition | Sprint status = READY, 0 unresolved open questions | `/boss` + Human |
 | Decomposition → Implementation | All tasks have specialist + files + deps | Human |
 | Implementation → Quality | `tsc --noEmit` = 0 errors | PostToolUse hook (automatic) |
@@ -180,9 +185,9 @@ DRAFT → BOSS REVIEWED → READY → IN PROGRESS → COMPLETE
 
 | Situation | Command |
 |-----------|---------|
-| Starting any new feature | `/investigate <area>` |
+| Starting any new feature | `/discover <feature>` then `/investigate <area>` |
 | Need market context first | `/search <topic>` |
-| Have an investigation, need a plan | `/pm "<requirement>" --investigation <file>` |
+| Have a discovery + investigation, need a plan | `/pm "<requirement>" --discovery <file> --investigation <file>` |
 | Sprint has open questions | `/boss latest` |
 | Ready to break a story into tasks | `/orchestrate "<story>"` |
 | About to implement | `/refine-prompt "<task>"` then `/implement "<refined task>"` |
@@ -201,7 +206,7 @@ DRAFT → BOSS REVIEWED → READY → IN PROGRESS → COMPLETE
 | Hook | Trigger | What it does |
 |------|---------|-------------|
 | `post-edit.sh` | After every Edit or Write | tsc, Scene3D dispose check, pricing sync check, console.log/TODO scan |
-| `pre-bash.sh` | Before every Bash tool | Blocks `git commit` if TypeScript errors or `console.log` in staged files |
+| `pre-bash.sh` | Before every Bash tool | Blocks `git commit` if TypeScript errors, `console.log`, or TODO/FIXME in staged files |
 
 ### GitHub Actions (`.github/workflows/`)
 
@@ -215,7 +220,7 @@ DRAFT → BOSS REVIEWED → READY → IN PROGRESS → COMPLETE
 
 | Trigger | Auto-runs |
 |---------|-----------|
-| `/pipeline <feature>` | investigate → pm → boss → stops only for ESCALATE |
+| `/pipeline <feature>` | discover → investigate → pm → boss → stops only for ESCALATE |
 | `/pm` completes | Boss runs automatically (no user prompt needed) |
 | Boss resolves all questions | Prints "READY" + next `/orchestrate` command |
 | `/sprint-update` marks sprint COMPLETE | Prompts to run `/retrospective` |

@@ -49,7 +49,7 @@ App: http://localhost:5001
 
 ## Automation (always active)
 - **PostToolUse**: after every Edit/Write → `tsc --noEmit` + domain checks (Scene3D dispose, pricing sync, console.log/TODO scan)
-- **PreToolUse**: before every `git commit` → blocks if TypeScript errors or `console.log` in staged files
+- **PreToolUse**: before every `git commit` → blocks if TypeScript errors, `console.log`, or TODO/FIXME in staged files
 - **GitHub Actions**: typecheck + vitest + hygiene checks on every push and PR to main
 
 ## Non-Negotiable Conventions
@@ -59,6 +59,21 @@ App: http://localhost:5001
 - New frame types need entries in `shared/pricing.ts` FRAME_PRICES
 - No real DB connection exists — server uses `MemStorage` (in-memory)
 - `reusePort: true` is removed from `server/index.ts` — do NOT re-add it (macOS breaks)
+
+## UI Conventions
+- Every data-driven component must handle three states: Loading (`<Skeleton>`), Error (actionable + retry), Empty (helpful copy)
+- No inline styles — Tailwind utility classes only; no hardcoded hex colours
+- Mobile-first: every layout works at 375px
+
+## Backend Conventions (apply when implementing `server/`)
+- All routes under `/api/` prefix
+- Every endpoint validates input with Zod — no raw `req.body` access
+- No hard deletes — use `deletedAt` timestamp (soft deletion)
+- No `Float` for money or measurements — use `numeric` with explicit precision in Drizzle
+- Timestamps on every new table: `createdAt` and `updatedAt`
+- Consistent response shapes: `{ data }` for single, `{ data, meta }` for lists
+- Consistent error format: `{ error: { code, message, details? } }`
+- HTTP status codes: 400 validation / 401 auth / 403 forbidden / 404 not found / 409 conflict / 422 business rule
 
 ## Key Files Quick Reference
 - Types → `shared/schema.ts`

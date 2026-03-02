@@ -63,7 +63,20 @@ if [ -n "$STAGED" ]; then
     fi
 fi
 
-# ── 4. Block if failures ──────────────────────────────────────────────────────
+# ── 4. TODO/FIXME in staged files ────────────────────────────────────────────
+if [ -n "$STAGED" ]; then
+    TODOS=$(echo "$STAGED" | xargs grep -nE "TODO|FIXME|HACK|XXX" 2>/dev/null || true)
+    if [ -n "$TODOS" ]; then
+        echo ""
+        echo "❌ TODO/FIXME found in staged files — complete the work before committing:"
+        echo "$TODOS" | head -10
+        FAILED=1
+    else
+        echo "✅ No TODOs in staged files"
+    fi
+fi
+
+# ── 5. Block if failures ──────────────────────────────────────────────────────
 if [ "$FAILED" -eq 1 ]; then
     echo ""
     echo "🚫 Commit blocked. Fix the issues above, then retry."

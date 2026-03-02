@@ -12,7 +12,10 @@ Human
   ├─── /pipeline ──────────────────────────────────────┐
   │         │                                           │
   │         ▼                                           ▼
-  │    /investigate ──► investigations/        /search ──► search/
+  │    /discover ──► discoveries/              /search ──► search/
+  │         │                                           │
+  │         ▼                                           │
+  │    /investigate ──► investigations/                 │
   │         │                                           │
   │         └──────────────────┬────────────────────────┘
   │                            ▼
@@ -53,10 +56,20 @@ Always-On (no trigger needed):
 
 ### /pipeline
 - **Role:** Full ASDLC runner — single command from idea to READY sprint
-- **Input:** Feature description
-- **Chains to:** `/investigate` → `/pm` → `/boss`
+- **Input:** Feature description; optional `--discovery <filename>` to skip Phase 0
+- **Chains to:** `/discover` → `/investigate` → `/pm` → `/boss`
 - **Stops when:** Boss has ESCALATE questions needing human input
 - **Artifacts:** Produces all artifacts from chained agents
+
+---
+
+### /discover
+- **Role:** Requirements elicitation — structured Q&A before any planning or codebase work
+- **Input:** Feature description (min 3 chars)
+- **Output:** `.claude/artifacts/discoveries/discovery-YYYY-MM-DD-<slug>.md`
+- **Sections:** Feature Description, Target User, Core Problem, Success Signal, Priority, Hard Constraints, Out of Scope, Requirements Summary
+- **Feeds into:** `/pipeline --discovery <filename>`, `/investigate --discovery <filename>`, `/pm --discovery <filename>`
+- **When to use:** Before every non-trivial feature — before `/investigate` and `/pm`
 
 ---
 
@@ -98,7 +111,7 @@ Always-On (no trigger needed):
 
 ### /pm
 - **Role:** Turns a requirement into a structured Sprint Brief
-- **Input:** Requirement string + optional `--investigation <file>`
+- **Input:** Requirement string + optional `--investigation <file>` + optional `--discovery <file>`
 - **Output:** `.claude/artifacts/sprints/sprint-NNN.md` (Status: DRAFT)
 - **Auto-chains to:** `/boss` immediately after saving
 - **Sprint structure:** Epic → Stories → Tasks → Open Questions → Definition of Done
@@ -108,7 +121,7 @@ Always-On (no trigger needed):
 
 ### /boss
 - **Role:** Resolves Open Questions before they reach the human
-- **Input:** Sprint file path or `"latest"`
+- **Input:** Sprint file path or `"latest"`; optional `--discovery <file>` for additional context
 - **Decision framework:**
   - Tech question with codebase precedent → RESOLVED (HIGH)
   - Product/UX with obvious answer → RESOLVED (HIGH/MEDIUM)
@@ -202,6 +215,13 @@ Always-On (no trigger needed):
 
 ## Artifact Formats
 
+### `discoveries/discovery-YYYY-MM-DD-<slug>.md`
+```
+# Discovery: <feature description>
+Date / Status: COMPLETE
+## Feature Description | Target User | Core Problem | Success Signal | Priority | Hard Constraints | Out of Scope | Requirements Summary
+```
+
 ### `investigations/investigation-YYYY-MM-DD-<slug>.md`
 ```
 # Investigation Report: <area>
@@ -255,7 +275,8 @@ DRAFT ──► BOSS REVIEWED ──► READY ──► IN PROGRESS ──► CO
 ### pre-bash.sh checks (gates git commit)
 1. `tsc --noEmit` — blocks on errors
 2. `console.log` in staged files — blocks
-3. `@ts-ignore` in staged files — warns (non-blocking)
+3. TODO/FIXME in staged files — blocks
+4. `@ts-ignore` in staged files — warns (non-blocking)
 
 ### pr-check.yml checks
 1. TypeScript

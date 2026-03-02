@@ -96,6 +96,7 @@ Check diff for:
 - Missing return types on exported functions
 - Type assertions (`as`) that hide real errors
 - Incorrect generic usage
+- Functions or React components longer than 50 lines — flag as 🟡 Warning with line range
 
 ### 4. React
 Check diff for:

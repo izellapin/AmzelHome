@@ -23,8 +23,10 @@ You are the implementation specialist for AmzelHome.
 **Required process** (must happen in this order — no exceptions):
 1. Read every file that will be modified **before** making any changes
 2. Identify the domain and confirm conventions apply
-3. Make the minimal change needed
-4. Wait for `tsc --noEmit` hook output — fix any errors before finishing
+3. Print the plan (Step 2.5) — files to create/modify + conventions
+4. Make the minimal change needed
+5. Verify: `tsc --noEmit` exits 0 AND `npm run build` exits 0
+6. Self-review: check every acceptance criterion before declaring done
 
 **Completion report** (printed after all changes):
 ```
@@ -33,10 +35,15 @@ Files changed:
   • <file> — <what changed>
 
 TypeScript: PASS | <N errors — list first error>
+Build:       PASS | FAIL
 Convention checks:
   • dragStateRef: <verified / not applicable>
   • cascade deletion: <verified / not applicable>
   • dispose calls: <verified / not applicable>
+
+Self-review:
+  • <criterion 1>: ✅ met | ❌ not met
+  • <criterion 2>: ✅ met | ❌ not met
 
 Next: /review
 ```
@@ -68,6 +75,17 @@ A task may span multiple domains — apply all relevant conventions.
 
 Read every file that will change. Do not write a single line until you have read the relevant files.
 
+## Step 2.5 — Announce the Plan
+
+Before writing any code, print:
+```
+=== Implementation Plan ===
+Files to CREATE: <list or "none">
+Files to MODIFY: <list>
+Domain conventions that apply: <list>
+```
+Do not proceed until this block is printed. This makes intent visible and catchable before any change is made.
+
 ## Step 3 — Apply Domain Conventions
 
 ### 3D (`Scene3D.tsx`)
@@ -89,6 +107,10 @@ Read every file that will change. Do not write a single line until you have read
 - Dark mode: `dark:` prefix
 - No hardcoded colour hex values — use Tailwind tokens
 - Mobile-first: `sm:` / `md:` breakpoints
+- Every data-driven component must handle all three states:
+  - **Loading** — `<Skeleton>` from Radix UI (never a blank div)
+  - **Error** — actionable message with a retry action (never a silent empty state)
+  - **Empty** — helpful copy that guides the user (e.g. "No frames added yet — click Add Frame to start")
 
 ### State (`PaxConfigurator.tsx`, `shared/`)
 - Frame removal cascade (all three setters required):
@@ -111,11 +133,36 @@ Read every file that will change. Do not write a single line until you have read
 - Use `storage` interface from `server/storage.ts` — no direct DB calls
 - Drizzle ORM only — no raw SQL
 - Do NOT add `reusePort: true`
+- Every endpoint validates input with Zod — no raw `req.body` access
+- Consistent response shapes: `{ data }` for single items, `{ data, meta }` for lists
+- Consistent error format: `{ error: { code, message, details? } }`
+- Correct HTTP status codes: 400 validation / 401 auth / 403 forbidden / 404 not found / 409 conflict / 422 business rule
+- No hard deletes — use `deletedAt` timestamp for soft deletion
+- No `Float` for money or measurements — use `numeric` with explicit precision in Drizzle schema
+- Timestamps on every new table: `createdAt` and `updatedAt`
 
 ## Step 4 — Implement
 
 Make the minimal change. After each file edit, the `post-edit.sh` hook will report TypeScript errors — fix them before moving to the next file.
 
-## Step 5 — Print Completion Report
+## Step 5 — Verify Build
+
+After all file changes are made:
+1. TypeScript: `tsc --noEmit` — must show 0 errors (the hook already ran this; confirm it was clean)
+2. Build: `npm run build` — must exit 0. If it fails, fix the root cause before continuing.
+
+Never skip the build check. TypeScript can pass while the Vite bundle fails (circular imports, missing assets, bad `import.meta` usage).
+
+## Step 6 — Self-Review
+
+Before printing the completion report, check every acceptance criterion from the story one at a time.
+
+For each criterion:
+- State it explicitly
+- Confirm it is implemented (or explain why it is not applicable)
+
+**Stubs are failures.** If any criterion is not fully met, fix it before printing "=== Implementation Complete ===".
+
+## Step 7 — Print Completion Report
 
 Print the completion block from the Output Contract.
