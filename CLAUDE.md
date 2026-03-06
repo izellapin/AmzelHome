@@ -82,4 +82,27 @@ App: http://localhost:5001
 - 3D scene → `client/src/components/Scene3D.tsx`
 - Configurator state → `client/src/components/PaxConfigurator.tsx`
 - Step panels → `client/src/components/{Frames,Doors,Handles,Interiors}Panel.tsx`
-- Backend routes → `server/routes.ts` (empty — no API endpoints yet)
+- Backend routes → `server/routes.ts`
+
+## Production Deployment
+
+### Required Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `PORT` | no | HTTP port (default 5000) |
+| `SESSION_SECRET` | **yes** | Express session secret — use a long random string, never the dev default |
+| `DATABASE_URL` | **yes** | PostgreSQL connection string (e.g. `postgres://user:pass@host/db`) |
+| `STRIPE_SECRET_KEY` | no | Stripe secret key (`sk_live_...`) — payment endpoints return 501 if absent |
+| `STRIPE_WEBHOOK_SECRET` | no | Stripe webhook signing secret (`whsec_...`) — webhook returns 501 if absent |
+| `RESEND_API_KEY` | no | Resend API key for transactional email — email silently skipped if absent |
+| `FROM_EMAIL` | no | Sender address for order emails (default `onboarding@resend.dev`) |
+
+### Switching from MemStorage → PostgreSQL
+1. Set `DATABASE_URL` to a real PostgreSQL connection string.
+2. Replace `MemStorage` in `server/storage.ts` with the `DatabaseStorage` class (swap the exported `storage` instance).
+3. Run `npm run db:push` to apply the Drizzle schema to the database.
+4. Seed initial data: `npm run seed`.
+
+### Admin Credentials Warning
+The default admin account is seeded by `server/seed.ts`. **Change the password immediately** after first deployment — the seed script uses a hardcoded value.
