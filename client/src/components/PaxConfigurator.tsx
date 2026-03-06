@@ -349,6 +349,13 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     }));
   };
 
+  const handleUpdateFrameColor = (frameId: string, color: string) => {
+    setBuildState(prev => ({
+      ...prev,
+      frames: prev.frames.map(f => f.id === frameId ? { ...f, color } : f),
+    }));
+  };
+
   const handleStepChange = (step: string) => {
     if (step === 'summary' && buildState.frames.length > 0) {
       setActiveTab('summary');
@@ -381,24 +388,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     ? frontWallWidth - roomSize.width
     : 0;
 
-  // Fix 3 — validate existing layout when room setup completes (catches stale/buggy saves)
-  useEffect(() => {
-    if (!roomSetupDone || buildState.frames.length === 0) return;
-    const frontFrames = buildState.frames.filter(f => f.wall !== 'left-side' && f.wall !== 'right-side');
-    let runningTotal = 0;
-    for (const frame of frontFrames) {
-      const w = getFrameWidth(frame);
-      runningTotal += w;
-      if (runningTotal > roomSize.width) {
-        const label = frame.type === 'regular'
-          ? `regular ${(frame as RegularFrame).width}cm`
-          : `corner-${(frame as CornerFrame).orientation} ${getCornerFrameWidth(frame.depth)}cm`;
-        console.warn(
-          `[AmzelHome] Layout overflow: frame "${frame.id}" (${label}) pushes cumulative front-wall width to ${runningTotal} cm, which exceeds room width ${roomSize.width} cm`
-        );
-      }
-    }
-  }, [roomSetupDone, roomSize.width]); // re-run if room dimensions change
+  // Layout overflow is surfaced to the user via the widthOverflow alert in the UI — no console output needed.
 
   // Load config from URL ?config=<id> on mount
   useEffect(() => {
@@ -682,6 +672,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                       onMoveFrameWall={handleMoveFrameWall}
                       onUpdateGlobalDimensions={handleUpdateGlobalDimensions}
                       onApplyColorToAll={handleApplyColorToAll}
+                      onUpdateFrameColor={handleUpdateFrameColor}
                       roomWidth={roomSetupDone ? roomSize.width : undefined}
                     />
                   </TabsContent>

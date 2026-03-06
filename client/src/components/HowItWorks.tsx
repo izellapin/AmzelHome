@@ -6,7 +6,7 @@ export default function HowItWorks() {
     {
       icon: Box,
       title: "Choose Your Product",
-      description: "Select between wardrobe or KALLAX shelving configurator"
+      description: "Select your PAX wardrobe frames, doors, handles, and interior fittings"
     },
     {
       icon: Sliders,

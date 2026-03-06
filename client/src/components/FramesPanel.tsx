@@ -24,6 +24,7 @@ interface FramesPanelProps {
   onMoveFrameWall?: (frameId: string, targetWall: 'front' | 'left-side' | 'right-side') => void;
   onUpdateGlobalDimensions: (height?: number, depth?: number) => void;
   onApplyColorToAll?: (color: string) => void;
+  onUpdateFrameColor?: (frameId: string, color: string) => void;
   /** Room width limit in cm — when provided, add buttons are blocked when the front wall would overflow */
   roomWidth?: number;
 }
@@ -40,6 +41,7 @@ export default function FramesPanel({
   onMoveFrameWall,
   onUpdateGlobalDimensions,
   onApplyColorToAll,
+  onUpdateFrameColor,
   roomWidth,
 }: FramesPanelProps) {
   const { colors: catalogColors } = useCatalog();
@@ -369,7 +371,7 @@ export default function FramesPanel({
 
                 <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md text-sm">
                   <span className="font-mono text-muted-foreground">{regularWidth}×{globalHeight}×{globalDepth}cm</span>
-                  <span className="font-bold" data-testid="text-regular-price">${regularPrice}</span>
+                  <span className="font-bold" data-testid="text-regular-price">€{regularPrice}</span>
                 </div>
 
                 <Button
@@ -415,7 +417,7 @@ export default function FramesPanel({
 
                 <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md text-sm">
                   <span className="font-mono text-muted-foreground">{getCornerFrameWidth(globalDepth)}×{globalHeight}×{globalDepth}cm</span>
-                  <span className="font-bold" data-testid="text-corner-price">${cornerPrice}</span>
+                  <span className="font-bold" data-testid="text-corner-price">€{cornerPrice}</span>
                 </div>
 
                 <Button
@@ -479,17 +481,37 @@ export default function FramesPanel({
                     onClick={() => onSelectFrame(frame.id)}
                     data-testid={`frame-item-${idx}`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
                       {draggable
                         ? <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
                         : <Lock className="h-4 w-4 text-muted-foreground shrink-0" />
                       }
-                      <Badge variant="secondary">
-                        {frame.type === 'regular' ? `${frame.width}cm` : `Corner ${(frame as CornerFrame).orientation}`}
-                      </Badge>
-                      <span className="text-sm">
-                        H:{frame.height} D:{frame.depth} {frame.color}
-                      </span>
+                      <div className="flex flex-col gap-1.5 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary">
+                            {frame.type === 'regular' ? `${frame.width}cm` : `Corner ${(frame as CornerFrame).orientation}`}
+                          </Badge>
+                          <span className="text-sm text-muted-foreground">
+                            H:{frame.height} D:{frame.depth}
+                          </span>
+                        </div>
+                        {onUpdateFrameColor && frameColors.length > 0 && (
+                          <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                            {frameColors.map(c => (
+                              <button
+                                key={c.id}
+                                title={c.name}
+                                onClick={() => onUpdateFrameColor(frame.id, c.id)}
+                                className={`w-4 h-4 rounded-full border-2 transition-all shrink-0 ${
+                                  frame.color === c.id ? 'border-primary scale-125' : 'border-border hover:border-primary/60'
+                                }`}
+                                style={{ background: c.hex }}
+                                data-testid={`frame-color-swatch-${frame.id}-${c.id}`}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                     <Button
                       variant="ghost"
@@ -543,10 +565,30 @@ export default function FramesPanel({
                       onClick={() => onSelectFrame(frame.id)}
                       data-testid={`frame-item-${idx}`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
                         <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <Badge variant="secondary">{frame.type === 'regular' ? `${frame.width}cm` : 'Corner'}</Badge>
-                        <span className="text-sm">H:{frame.height} D:{frame.depth} {frame.color}</span>
+                        <div className="flex flex-col gap-1.5 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="secondary">{frame.type === 'regular' ? `${frame.width}cm` : 'Corner'}</Badge>
+                            <span className="text-sm text-muted-foreground">H:{frame.height} D:{frame.depth}</span>
+                          </div>
+                          {onUpdateFrameColor && frameColors.length > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                              {frameColors.map(c => (
+                                <button
+                                  key={c.id}
+                                  title={c.name}
+                                  onClick={() => onUpdateFrameColor(frame.id, c.id)}
+                                  className={`w-4 h-4 rounded-full border-2 transition-all shrink-0 ${
+                                    frame.color === c.id ? 'border-primary scale-125' : 'border-border hover:border-primary/60'
+                                  }`}
+                                  style={{ background: c.hex }}
+                                  data-testid={`frame-color-swatch-${frame.id}-${c.id}`}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <Button
                         variant="ghost"

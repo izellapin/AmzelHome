@@ -1000,6 +1000,33 @@ export default function Scene3D({
 
         let doorOffsetX = 0;
         frameDoors.forEach(door => {
+          // Sliding door pair — spans multiple frames
+          if (door.type === 'sliding') {
+            const spanIds = door.spanFrameIds ?? [door.frameId];
+            const spanFrames = spanIds.map(id => frames.find(f => f.id === id)).filter((f): f is typeof frames[0] => f != null);
+            const spanStartX = spanFrames.length > 0 ? Math.min(...spanFrames.map(f => f.x)) : frame.x;
+            const spanTotalWidth = spanFrames.reduce((s, f) => s + getFrameWidth(f), 0);
+            const panelW = spanTotalWidth / 2;
+            const doorH = frame.height;
+            const doorDepth = frame.depth;
+            const mat = buildDoorMat(door);
+
+            // Left panel — sits closer to the front face
+            const leftGeo = new THREE.BoxGeometry(panelW, doorH, 2);
+            const leftMesh = new THREE.Mesh(leftGeo, mat);
+            leftMesh.position.set(spanStartX + panelW / 2, doorH / 2, doorDepth / 2 + 2);
+            leftMesh.castShadow = true; leftMesh.receiveShadow = true;
+            frameGroup.add(leftMesh);
+
+            // Right panel — sits slightly in front, overlaps left panel at center
+            const rightGeo = new THREE.BoxGeometry(panelW, doorH, 2);
+            const rightMesh = new THREE.Mesh(rightGeo, mat);
+            rightMesh.position.set(spanStartX + panelW + panelW / 2, doorH / 2, doorDepth / 2 + 3.5);
+            rightMesh.castShadow = true; rightMesh.receiveShadow = true;
+            frameGroup.add(rightMesh);
+            return; // no handles on sliding doors
+          }
+
           const panelW = door.panelWidth ?? getFrameWidth(frame);
           const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(panelW, frame.height, 1.5), buildDoorMat(door));
           doorMesh.position.set(frame.x + doorOffsetX + panelW / 2, frame.height / 2, frame.depth / 2 + 1.5);

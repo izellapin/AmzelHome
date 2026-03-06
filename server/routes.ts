@@ -450,6 +450,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return res.json({ data: order });
   });
 
+  // ─── Admin: Analytics ───────────────────────────────────────────────────────
+
+  app.get("/api/admin/analytics", requireAdmin, async (_req, res) => {
+    const orders = await storage.listOrders();
+
+    // Monthly revenue: group by "Mon YYYY" from createdAt
+    const monthMap = new Map<string, { revenue: number; orders: number; sortKey: string }>();
+    for (const order of orders) {
+      const d = new Date(order.createdAt);
+      const key = d.toLocaleString('en-US', { month: 'short' }) + ' ' + d.getFullYear();
+      const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const existing = monthMap.get(key) ?? { revenue: 0, orders: 0, sortKey };
+      monthMap.set(key, { revenue: existing.revenue + order.totalEur, orders: existing.orders + 1, sortKey });
+    }
+    const monthly = Array.from(monthMap.entries())
+      .sort((a, b) => a[1].sortKey.localeCompare(b[1].sortKey))
+      .map(([month, v]) => ({ month, revenue: Math.round(v.revenue * 100) / 100, orders: v.orders }));
+
+    // Top configurations by order count
+    const configMap = new Map<string, { name: string; orders: number; revenue: number }>();
+    for (const order of orders) {
+      const key = order.configurationId ?? '__none__';
+      const label = order.configurationId ?? 'No configuration';
+      const existing = configMap.get(key) ?? { name: label, orders: 0, revenue: 0 };
+      configMap.set(key, { name: existing.name, orders: existing.orders + 1, revenue: existing.revenue + order.totalEur });
+    }
+    const topConfigurations = Array.from(configMap.values())
+      .sort((a, b) => b.orders - a.orders)
+      .slice(0, 5)
+      .map(c => ({ name: c.name, orders: c.orders, revenue: `€${c.revenue.toFixed(2)}` }));
+
+    return res.json({ data: { monthly, topConfigurations } });
+  });
+
   // ─── Admin catalog: Image upload ─────────────────────────────────────────────
 
   app.post("/api/admin/catalog/:entity/:id/image", requireAdmin, (req, res, next) => {
