@@ -1,3 +1,4 @@
+import express from "express";
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import passport from "passport";
@@ -181,8 +182,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return res.json({ data: order });
   });
 
-  // Stripe webhook — must be raw body; register before json middleware
-  app.post("/api/stripe/webhook", async (req, res) => {
+  // Stripe webhook — must be raw body; express.raw() applied inline so express.json() (in index.ts) doesn't parse it first
+  app.post("/api/stripe/webhook", express.raw({ type: 'application/json' }), async (req, res) => {
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
     if (!stripeSecretKey) return res.status(501).json({ error: { code: "NOT_CONFIGURED", message: "Stripe not configured" } });

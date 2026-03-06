@@ -439,7 +439,6 @@ export default function Scene3D({
           // Corner frames: only arm50 (CORNER_FRAME_BASE_WIDTH=53) occupies the front-wall axis
           // (arm100 extends perpendicular into the side wall, not along the front wall)
           const occupied = otherFront.map(f => [f.x, f.x + (f.type === 'corner' ? CORNER_FRAME_BASE_WIDTH : getFrameWidth(f))] as [number, number]);
-          console.log('[collision] occupied ranges:', occupied);
           const overlaps = (x: number) => occupied.some(([a, b]) => x < b && x + frameWidth > a);
 
           if (overlaps(snappedX)) {
