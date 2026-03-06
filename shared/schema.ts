@@ -214,6 +214,8 @@ export interface Door {
   style: 'plain' | 'mirror' | 'glass' | 'frosted-glass' | 'wood-effect';
   /** Color id from CatalogColor — defaults are 'white' | 'beige' | 'gray' | 'black' | 'dark-gray' */
   color: string;
+  /** For type='sliding': all frame ids covered by this sliding pair, in order. */
+  spanFrameIds?: string[];
 }
 
 export interface Handle {

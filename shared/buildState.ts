@@ -113,14 +113,81 @@ export function removeFrameCascade(
   state: BuildState,
   frameId: string
 ): BuildState {
+  // A door belongs to this frame if frameId matches directly OR if it's a sliding door spanning this frame
+  const doorsToRemove = new Set(
+    state.doors
+      .filter(d => d.frameId === frameId || d.spanFrameIds?.includes(frameId))
+      .map(d => d.id)
+  );
   return {
     ...state,
     frames: state.frames.filter(f => f.id !== frameId),
-    doors: state.doors.filter(d => d.frameId !== frameId),
-    handles: state.handles.filter(h => {
-      const door = state.doors.find(d => d.id === h.doorId);
-      return door?.frameId !== frameId;
-    }),
+    doors: state.doors.filter(d => !doorsToRemove.has(d.id)),
+    handles: state.handles.filter(h => !doorsToRemove.has(h.doorId)),
     interiors: state.interiors.filter(i => i.frameId !== frameId),
   };
+}
+
+/** Supported sliding door span widths in cm */
+export const SLIDING_DOOR_SPAN_WIDTHS = [100, 150, 200, 250, 300] as const;
+
+/**
+ * Validates whether a sliding door pair can be added spanning the given frames.
+ * Returns `{ ok: true }` or `{ ok: false, reason: string }`.
+ */
+export function canAddSlidingDoor(
+  state: BuildState,
+  spanFrameIds: string[]
+): { ok: boolean; reason?: string } {
+  if (spanFrameIds.length === 0) {
+    return { ok: false, reason: 'Select at least one frame for the sliding door span.' };
+  }
+
+  const framesById = new Map(state.frames.map(f => [f.id, f]));
+  const spanFrames = spanFrameIds.map(id => framesById.get(id)).filter((f): f is Frame => f != null);
+
+  if (spanFrames.length !== spanFrameIds.length) {
+    return { ok: false, reason: 'One or more selected frames do not exist.' };
+  }
+
+  // Only regular frames on the front wall are allowed
+  for (const f of spanFrames) {
+    if (f.type === 'corner') {
+      return { ok: false, reason: 'Sliding doors cannot span corner frames.' };
+    }
+    if (f.wall === 'left-side' || f.wall === 'right-side') {
+      return { ok: false, reason: 'Sliding doors can only be placed on front-wall frames.' };
+    }
+  }
+
+  // Frames must be contiguous (sorted by x, no gaps)
+  const sorted = [...spanFrames].sort((a, b) => a.x - b.x);
+  let expectedX = sorted[0].x;
+  for (const f of sorted) {
+    if (Math.abs(f.x - expectedX) > 0.5) {
+      return { ok: false, reason: 'Selected frames must be consecutive with no gaps between them.' };
+    }
+    expectedX += getFrameWidth(f);
+  }
+
+  // Total span width must be a supported size
+  const totalWidth = sorted.reduce((sum, f) => sum + getFrameWidth(f), 0);
+  if (!(SLIDING_DOOR_SPAN_WIDTHS as readonly number[]).includes(totalWidth)) {
+    return {
+      ok: false,
+      reason: `Span width ${totalWidth} cm is not supported. Supported widths: ${SLIDING_DOOR_SPAN_WIDTHS.join(', ')} cm.`,
+    };
+  }
+
+  // No frame in the span may already have a door
+  const framesWithDoors = new Set(
+    state.doors.flatMap(d => d.spanFrameIds ?? [d.frameId])
+  );
+  for (const f of spanFrames) {
+    if (framesWithDoors.has(f.id)) {
+      return { ok: false, reason: `Frame ${f.id} already has a door. Remove it first.` };
+    }
+  }
+
+  return { ok: true };
 }

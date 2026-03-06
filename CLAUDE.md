@@ -95,6 +95,7 @@ App: http://localhost:5001
 | `DATABASE_URL` | **yes** | PostgreSQL connection string (e.g. `postgres://user:pass@host/db`) |
 | `STRIPE_SECRET_KEY` | no | Stripe secret key (`sk_live_...`) — payment endpoints return 501 if absent |
 | `STRIPE_WEBHOOK_SECRET` | no | Stripe webhook signing secret (`whsec_...`) — webhook returns 501 if absent |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | no | Stripe publishable key (`pk_live_...`) — required for Stripe.js in the browser; payment form degrades to simulate mode if absent |
 | `RESEND_API_KEY` | no | Resend API key for transactional email — email silently skipped if absent |
 | `FROM_EMAIL` | no | Sender address for order emails (default `onboarding@resend.dev`) |
 

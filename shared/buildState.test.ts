@@ -6,6 +6,7 @@ import {
   removeFrameCascade,
   canPlaceCornerFrame,
   validateFrameContinuity,
+  canAddSlidingDoor,
 } from './buildState';
 import type { BuildState, Frame, RegularFrame, CornerFrame, Door, Handle, InteriorItem } from './schema';
 
@@ -253,5 +254,75 @@ describe('validateFrameContinuity', () => {
     const f1 = makeRegular('f1', 100);
     const f2: RegularFrame = { ...makeRegular('f2', 75), depth: 58 };
     expect(validateFrameContinuity([f1, f2])).toBe(false);
+  });
+});
+
+// ─── canAddSlidingDoor ────────────────────────────────────────────────────────
+
+describe('canAddSlidingDoor', () => {
+  it('allows a valid 200 cm span (2 × 100 cm frames)', () => {
+    const f1 = makeRegular('f1', 100, 0);
+    const f2 = makeRegular('f2', 100, 100);
+    const state = makeState({ frames: [f1, f2] });
+    const result = canAddSlidingDoor(state, ['f1', 'f2']);
+    expect(result.ok).toBe(true);
+  });
+
+  it('allows a valid 100 cm span (1 × 100 cm frame)', () => {
+    const f1 = makeRegular('f1', 100, 0);
+    const state = makeState({ frames: [f1] });
+    const result = canAddSlidingDoor(state, ['f1']);
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects empty span', () => {
+    const state = makeState({ frames: [makeRegular('f1', 100, 0)] });
+    const result = canAddSlidingDoor(state, []);
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects when a corner frame is in the span', () => {
+    const f1 = makeCorner('c1', 'left', 0);
+    const state = makeState({ frames: [f1] });
+    const result = canAddSlidingDoor(state, ['c1']);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/corner/i);
+  });
+
+  it('rejects unsupported span width (e.g. 125 cm = 50+75)', () => {
+    const f1 = makeRegular('f1', 50, 0);
+    const f2 = makeRegular('f2', 75, 50);
+    const state = makeState({ frames: [f1, f2] });
+    const result = canAddSlidingDoor(state, ['f1', 'f2']);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/not supported/i);
+  });
+
+  it('rejects when a frame in the span already has a door', () => {
+    const f1 = makeRegular('f1', 100, 0);
+    const f2 = makeRegular('f2', 100, 100);
+    const existingDoor: Door = { id: 'd1', frameId: 'f1', type: 'hinged', style: 'plain', color: 'white' };
+    const state = makeState({ frames: [f1, f2], doors: [existingDoor] });
+    const result = canAddSlidingDoor(state, ['f1', 'f2']);
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects non-contiguous frame selection', () => {
+    const f1 = makeRegular('f1', 100, 0);
+    const f2 = makeRegular('f2', 100, 100);
+    const f3 = makeRegular('f3', 100, 200);
+    const state = makeState({ frames: [f1, f2, f3] });
+    // Skip f2 — gap between f1 and f3
+    const result = canAddSlidingDoor(state, ['f1', 'f3']);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/consecutive/i);
+  });
+
+  it('rejects side-wall frames', () => {
+    const f1 = makeRegular('f1', 100, 0, 'right-side');
+    const state = makeState({ frames: [f1] });
+    const result = canAddSlidingDoor(state, ['f1']);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/front-wall/i);
   });
 });

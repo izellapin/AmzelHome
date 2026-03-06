@@ -44,6 +44,30 @@ export const DOOR_PRICES: Record<string, number> = {
   'wood-effect-100': 155,
 };
 
+/** Base prices for sliding door pairs keyed by total span width in cm. Style multipliers are applied on top. */
+export const SLIDING_DOOR_BASE_PRICES: Record<number, number> = {
+  100: 120,
+  150: 150,
+  200: 190,
+  250: 230,
+  300: 270,
+};
+
+/** Style price multipliers relative to 'plain' base price (plain = 1.0). */
+const SLIDING_STYLE_MULTIPLIERS: Record<string, number> = {
+  'plain': 1.0,
+  'mirror': 1.45,
+  'glass': 1.55,
+  'frosted-glass': 1.65,
+  'wood-effect': 1.35,
+};
+
+export function getSlidingDoorPrice(spanWidthCm: number, style: string): number {
+  const base = SLIDING_DOOR_BASE_PRICES[spanWidthCm] ?? 190;
+  const mult = SLIDING_STYLE_MULTIPLIERS[style] ?? 1.0;
+  return Math.round(base * mult);
+}
+
 export const HANDLE_CATALOG: Record<string, HandleDefinition> = {
   'bar-small': {
     id: 'bar-small',
@@ -128,6 +152,21 @@ export interface PricingCatalog {
   handles?: CatalogHandle[];
 }
 
+export function getDoorPriceWithSpan(door: Door, frames: Frame[]): number {
+  if (door.type === 'sliding') {
+    const spanIds = door.spanFrameIds ?? [door.frameId];
+    const spanWidth = spanIds
+      .map(id => frames.find(f => f.id === id))
+      .filter((f): f is Frame => f != null)
+      .reduce((s, f) => {
+        if (f.type === 'regular') return s + f.width;
+        return s + (f.depth + 53); // corner frame footprint
+      }, 0);
+    return getSlidingDoorPrice(spanWidth, door.style);
+  }
+  return getDoorPrice(door);
+}
+
 export function calculateTotalPrice(
   frames: Frame[],
   doors: Door[],
@@ -143,7 +182,7 @@ export function calculateTotalPrice(
     0
   );
   const doorTotal = doors.reduce(
-    (sum, d) => sum + getDoorPrice(d) + getColorModifier(d.color, colors, 'doors'),
+    (sum, d) => sum + getDoorPriceWithSpan(d, frames) + getColorModifier(d.color, colors, 'doors'),
     0
   );
   const handleTotal = handles.reduce((sum, h) => {
