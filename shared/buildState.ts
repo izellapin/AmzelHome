@@ -1,5 +1,5 @@
-import type { BuildState, BuildStep, Frame, Door, CornerFrame } from './schema';
-import { CORNER_FRAME_WIDTH } from './schema';
+import type { BuildState, BuildStep, Frame, Door, CornerFrame, InteriorItem, InteriorItemType } from './schema';
+import { getCornerFrameWidth } from './schema';
 
 export function canAccessStep(state: BuildState, step: BuildStep): boolean {
   switch (step) {
@@ -32,7 +32,7 @@ export function getStepDisabledReason(state: BuildState, step: BuildStep): strin
 }
 
 export function getFrameWidth(frame: Frame): number {
-  return frame.type === 'regular' ? frame.width : CORNER_FRAME_WIDTH;
+  return frame.type === 'regular' ? frame.width : getCornerFrameWidth(frame.depth);
 }
 
 export function calculateTotalWidth(frames: Frame[]): number {
@@ -42,9 +42,8 @@ export function calculateTotalWidth(frames: Frame[]): number {
     if (frame.type === 'regular') {
       total += frame.width;
     } else {
-      // Corner frames: only the front-facing piece counts for horizontal width
-      // The 100cm arm extends perpendicular (left or right)
-      total += CORNER_FRAME_WIDTH;
+      // Corner frames: total footprint = 53cm front face + frame depth (arm)
+      total += getCornerFrameWidth(frame.depth);
     }
   }
   return total;
@@ -76,6 +75,38 @@ export function validateFrameContinuity(frames: Frame[]): boolean {
   const targetDepth = firstFrame.depth;
   
   return frames.every(f => f.height === targetHeight && f.depth === targetDepth);
+}
+
+/** Vertical span (cm) of each interior item type. 0 = no span (rails). */
+export const INTERIOR_ITEM_HEIGHTS: Record<InteriorItemType, number> = {
+  shelf: 1.8,
+  drawer: 30,
+  rail: 0,
+  basket: 20,
+  'shoe-shelf': 1.8,
+  'pull-out-tray': 4,
+};
+
+/**
+ * Returns true if placing a new interior item at `newY` in `frameId` would
+ * overlap with an existing item in that frame.
+ * Rails (height = 0) never collide.
+ */
+export function hasInteriorCollision(
+  interiors: InteriorItem[],
+  frameId: string,
+  newY: number,
+  newKind: InteriorItemType
+): boolean {
+  const newHeight = INTERIOR_ITEM_HEIGHTS[newKind];
+  if (newHeight === 0) return false;
+  return interiors
+    .filter(i => i.frameId === frameId)
+    .some(existing => {
+      const existingHeight = INTERIOR_ITEM_HEIGHTS[existing.kind];
+      if (existingHeight === 0) return false;
+      return newY < existing.y + existingHeight && newY + newHeight > existing.y;
+    });
 }
 
 export function removeFrameCascade(

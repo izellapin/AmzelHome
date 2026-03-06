@@ -1,4 +1,5 @@
-import type { Width, Depth, Height, Frame, Door, Handle, InteriorItem, InteriorItemType, HandleType, HandleDefinition } from './schema';
+import type { Width, Depth, Height, Frame, Door, Handle, InteriorItem, InteriorItemType, HandleDefinition } from './schema';
+import type { CatalogColor, CatalogHandle, AppliesToCategory } from './catalog';
 
 export const FRAME_PRICES: Record<Width, Record<Height, Record<Depth, number>>> = {
   50: {
@@ -43,7 +44,7 @@ export const DOOR_PRICES: Record<string, number> = {
   'wood-effect-100': 155,
 };
 
-export const HANDLE_CATALOG: Record<HandleType, HandleDefinition> = {
+export const HANDLE_CATALOG: Record<string, HandleDefinition> = {
   'bar-small': {
     id: 'bar-small',
     name: 'Bar Handle Small',
@@ -113,15 +114,44 @@ export function getInteriorPrice(interior: InteriorItem): number {
   return INTERIOR_PRICES[interior.kind];
 }
 
+/** Returns the price modifier for a given color id in a category. Returns 0 if not found. */
+export function getColorModifier(
+  colorId: string,
+  colors: CatalogColor[],
+  category: AppliesToCategory
+): number {
+  return colors.find(c => c.id === colorId && c.appliesTo.includes(category))?.priceModifier ?? 0;
+}
+
+export interface PricingCatalog {
+  colors?: CatalogColor[];
+  handles?: CatalogHandle[];
+}
+
 export function calculateTotalPrice(
   frames: Frame[],
   doors: Door[],
   handles: Handle[],
-  interiors: InteriorItem[]
+  interiors: InteriorItem[],
+  catalog: PricingCatalog = {}
 ): number {
-  const frameTotal = frames.reduce((sum, f) => sum + getFramePrice(f), 0);
-  const doorTotal = doors.reduce((sum, d) => sum + getDoorPrice(d), 0);
-  const handleTotal = handles.reduce((sum, h) => sum + getHandlePrice(h), 0);
+  const colors = catalog.colors ?? [];
+  const handleCatalog = catalog.handles;
+
+  const frameTotal = frames.reduce(
+    (sum, f) => sum + getFramePrice(f) + getColorModifier(f.color, colors, 'frames'),
+    0
+  );
+  const doorTotal = doors.reduce(
+    (sum, d) => sum + getDoorPrice(d) + getColorModifier(d.color, colors, 'doors'),
+    0
+  );
+  const handleTotal = handles.reduce((sum, h) => {
+    if (handleCatalog) {
+      return sum + (handleCatalog.find(e => e.id === h.type)?.price ?? 0);
+    }
+    return sum + (HANDLE_CATALOG[h.type]?.price ?? 0);
+  }, 0);
   const interiorTotal = interiors.reduce((sum, i) => sum + getInteriorPrice(i), 0);
 
   return frameTotal + doorTotal + handleTotal + interiorTotal;

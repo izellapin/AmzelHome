@@ -1,5 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
+import { ToastAction } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,22 +9,34 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, ArrowRight, TriangleAlert } from "lucide-react";
+import { AlertCircle, ArrowRight, TriangleAlert, Save } from "lucide-react";
 import Scene3D from "./Scene3D";
 import FramesPanel from "./FramesPanel";
 import DoorsPanel from "./DoorsPanel";
 import HandlesPanel from "./HandlesPanel";
 import InteriorsPanel from "./InteriorsPanel";
-import type { BuildState, Frame, CornerFrame, Door, Handle, InteriorItem, BuildStep, ConfiguredProduct, WardrobeConfiguration } from "@shared/schema";
-import { CORNER_FRAME_WIDTH } from "@shared/schema";
-import { canAccessStep, getStepDisabledReason, calculateTotalWidth, removeFrameCascade, getFrameWidth } from "@shared/buildState";
+import SummaryPanel from "./SummaryPanel";
+import type { BuildState, Frame, RegularFrame, CornerFrame, Door, Handle, InteriorItem, BuildStep, ConfiguredProduct, WardrobeConfiguration, Height, Depth } from "@shared/schema";
+import { getCornerFrameWidth } from "@shared/schema";
+import { canAccessStep, getStepDisabledReason, calculateTotalWidth, removeFrameCascade, getFrameWidth, hasInteriorCollision } from "@shared/buildState";
 import { calculateTotalPrice } from "@shared/pricing";
+import { useCatalog } from "@/lib/catalogContext";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 interface PaxConfiguratorProps {
   onAddToCart?: (config: Omit<ConfiguredProduct, 'id'>) => void;
 }
 
 export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
+  const catalog = useCatalog();
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const [configId, setConfigId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const canvasDataUrlRef = useRef<(() => string) | null>(null);
+
   const [buildState, setBuildState] = useState<BuildState>({
     step: 'frames',
     frames: [],
@@ -38,6 +52,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   const [roomSetupDone, setRoomSetupDone] = useState(false);
 
   const [selectedFrameId, setSelectedFrameId] = useState<string | undefined>();
+  const [activeTab, setActiveTab] = useState<BuildStep | 'summary'>(buildState.step);
 
   const handleUpdateGlobalDimensions = (
     height?: number,
@@ -50,20 +65,30 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       // Update all existing frames with new height/depth (width stays as-is per frame)
       const updatedFrames = prev.frames.map(frame => ({
         ...frame,
-        height: newHeight,
-        depth: newDepth,
+        height: newHeight as Height,
+        depth: newDepth as Depth,
       }));
 
       return {
         ...prev,
-        globalHeight: newHeight as any,
-        globalDepth: newDepth as any,
+        globalHeight: newHeight as Height,
+        globalDepth: newDepth as Depth,
         frames: updatedFrames,
       };
     });
   };
 
   const handleAddFrame = (frame: Omit<Frame, 'id'>) => {
+    // Defense-in-depth: block front-wall frames that would overflow the room.
+    // The UI buttons are already disabled, but this prevents any programmatic bypass.
+    const isFrontWallAdd = frame.wall !== 'left-side' && frame.wall !== 'right-side';
+    if (roomSetupDone && isFrontWallAdd) {
+      const newFrameWidth = frame.type === 'regular' ? (frame as Omit<RegularFrame, 'id'>).width : getCornerFrameWidth(frame.depth);
+      if (frontWallWidth + newFrameWidth > roomSize.width) {
+        return;
+      }
+    }
+
     const id = `frame-${Date.now()}`;
     const isLeftCorner = frame.type === 'corner' && (frame as Omit<CornerFrame, 'id'>).orientation === 'left';
 
@@ -84,7 +109,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
         // Left corner always at x=0; shift all front-wall frames right to make room
         x = 0;
         baseFrames = prev.frames.map(f =>
-          (f.wall !== 'left-side' && f.wall !== 'right-side') ? { ...f, x: f.x + CORNER_FRAME_WIDTH } : f
+          (f.wall !== 'left-side' && f.wall !== 'right-side') ? { ...f, x: f.x + getCornerFrameWidth(frame.depth) } : f
         );
       } else if (frame.type === 'regular') {
         if (requestedWall === 'left-side' && hasLeftCorner) {
@@ -210,6 +235,13 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     });
   };
 
+  const handlePositionFrame = (frameId: string, newX: number) => {
+    setBuildState(prev => {
+      const frames = prev.frames.map(f => f.id === frameId ? { ...f, x: newX } : f);
+      return { ...prev, frames, totalWidthCm: calculateTotalWidth(frames) };
+    });
+  };
+
   const handleReorderFrames = (frameIds: string[]) => {
     setBuildState(prev => {
       const frameMap = new Map(prev.frames.map(f => [f.id, f]));
@@ -261,7 +293,11 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
   };
 
   const handleAddDoors = (newDoors: Omit<Door, 'id'>[]) => {
-    const withIds = newDoors.map((d, i) => ({ ...d, id: `door-${Date.now()}-${i}` }));
+    // Guard: reject any door whose frame already has a door (defense-in-depth; UI also blocks this)
+    const existingFrameIds = new Set(buildState.doors.map(d => d.frameId));
+    const filtered = newDoors.filter(d => !existingFrameIds.has(d.frameId));
+    if (filtered.length === 0) return;
+    const withIds = filtered.map((d, i) => ({ ...d, id: `door-${Date.now()}-${i}` }));
     setBuildState(prev => ({
       ...prev,
       doors: [...prev.doors, ...withIds],
@@ -306,9 +342,21 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     }));
   };
 
+  const handleApplyColorToAll = (color: string) => {
+    setBuildState(prev => ({
+      ...prev,
+      frames: prev.frames.map(f => ({ ...f, color })),
+    }));
+  };
+
   const handleStepChange = (step: string) => {
+    if (step === 'summary' && buildState.frames.length > 0) {
+      setActiveTab('summary');
+      return;
+    }
     if (canAccessStep(buildState, step as BuildStep)) {
       setBuildState(prev => ({ ...prev, step: step as BuildStep }));
+      setActiveTab(step as BuildStep);
     }
   };
 
@@ -317,9 +365,10 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       buildState.frames,
       buildState.doors,
       buildState.handles,
-      buildState.interiors
+      buildState.interiors,
+      { colors: catalog.colors, handles: catalog.handles }
     );
-  }, [buildState.frames, buildState.doors, buildState.handles, buildState.interiors]);
+  }, [buildState.frames, buildState.doors, buildState.handles, buildState.interiors, catalog.colors, catalog.handles]);
 
   // Front-wall width only (excludes side-wall frames) — compared against room width
   const frontWallWidth = useMemo(() => {
@@ -332,17 +381,104 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     ? frontWallWidth - roomSize.width
     : 0;
 
-  const handleAddToCart = () => {
-    const configuration: WardrobeConfiguration = {
-      buildState,
+  // Fix 3 — validate existing layout when room setup completes (catches stale/buggy saves)
+  useEffect(() => {
+    if (!roomSetupDone || buildState.frames.length === 0) return;
+    const frontFrames = buildState.frames.filter(f => f.wall !== 'left-side' && f.wall !== 'right-side');
+    let runningTotal = 0;
+    for (const frame of frontFrames) {
+      const w = getFrameWidth(frame);
+      runningTotal += w;
+      if (runningTotal > roomSize.width) {
+        const label = frame.type === 'regular'
+          ? `regular ${(frame as RegularFrame).width}cm`
+          : `corner-${(frame as CornerFrame).orientation} ${getCornerFrameWidth(frame.depth)}cm`;
+        console.warn(
+          `[AmzelHome] Layout overflow: frame "${frame.id}" (${label}) pushes cumulative front-wall width to ${runningTotal} cm, which exceeds room width ${roomSize.width} cm`
+        );
+      }
+    }
+  }, [roomSetupDone, roomSize.width]); // re-run if room dimensions change
+
+  // Load config from URL ?config=<id> on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("config");
+    if (!id) return;
+    fetch(`/api/configurations/${id}`)
+      .then(r => r.ok ? r.json() : null)
+      .then((json: { data: { id: string; buildState: BuildState } } | null) => {
+        if (json?.data?.buildState) {
+          setBuildState(json.data.buildState);
+          setConfigId(json.data.id);
+        } else {
+          toast({ title: "Design not found", description: "The shared design could not be loaded.", variant: "destructive" });
+        }
+      })
+      .catch(() => toast({ title: "Design not found", description: "Could not reach the server.", variant: "destructive" }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSave = useCallback(async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      let savedId = configId;
+      if (savedId) {
+        await apiRequest("PUT", `/api/configurations/${savedId}`, { buildState });
+      } else {
+        const res = await apiRequest("POST", "/api/configurations", { buildState });
+        const json = await res.json() as { data: { id: string } };
+        savedId = json.data.id;
+        setConfigId(savedId);
+        const url = new URL(window.location.href);
+        url.searchParams.set("config", savedId!);
+        window.history.replaceState({}, "", url.toString());
+      }
+      toast({
+        title: "Design saved",
+        description: "Copy link to share",
+        action: (
+          <ToastAction
+            altText="Copy shareable link"
+            onClick={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("config", savedId!);
+              navigator.clipboard.writeText(url.toString()).then(() => {
+                toast({ title: "Link copied!" });
+              });
+            }}
+          >
+            Copy link
+          </ToastAction>
+        ),
+      });
+    } catch {
+      toast({ title: "Save failed", description: "Could not save your design.", variant: "destructive" });
+    } finally {
+      setIsSaving(false);
+    }
+  }, [buildState, configId, isSaving, toast]);
+
+  // Autosave every 30s when a configId is already set
+  useEffect(() => {
+    if (!configId) return;
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => {
+      apiRequest("PUT", `/api/configurations/${configId}`, { buildState }).catch(() => { /* silent autosave failure */ });
+    }, 30_000);
+    return () => {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
-    
-    onAddToCart?.({
-      productType: 'wardrobe',
-      configuration,
-      basePrice: totalPrice,
-      totalPrice,
-    });
+  }, [buildState, configId]);
+
+  const handleAddToCart = () => {
+    if (configId) {
+      setLocation(`/checkout?config=${configId}&total=${totalPrice}`);
+    } else {
+      // No saved config yet — call legacy onAddToCart if provided
+      const configuration: WardrobeConfiguration = { buildState };
+      onAddToCart?.({ productType: 'wardrobe', configuration, basePrice: totalPrice, totalPrice });
+    }
   };
 
   const stepCounts = {
@@ -369,6 +505,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
             roomHeight={roomSize.height}
             globalDepth={buildState.globalDepth}
             onMoveFrameWall={handleMoveFrameWall}
+            onPositionFrame={handlePositionFrame}
+            getCanvasRef={canvasDataUrlRef}
           />
         </div>
 
@@ -468,8 +606,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                   </AlertDescription>
                 </Alert>
               )}
-              <Tabs value={buildState.step} onValueChange={handleStepChange} className="flex-1 flex flex-col overflow-hidden">
-                <TabsList className="grid w-full grid-cols-4 mb-4">
+              <Tabs value={activeTab} onValueChange={handleStepChange} className="flex-1 flex flex-col overflow-hidden">
+                <TabsList className="grid w-full grid-cols-5 mb-4">
                   <TabsTrigger 
                     value="frames" 
                     className="relative"
@@ -521,6 +659,13 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                       </Badge>
                     )}
                   </TabsTrigger>
+                  <TabsTrigger
+                    value="summary"
+                    disabled={buildState.frames.length === 0}
+                    data-testid="tab-summary"
+                  >
+                    Summary
+                  </TabsTrigger>
                 </TabsList>
 
                 <div className="flex-1 overflow-y-auto pr-1">
@@ -536,6 +681,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                       onReorderFrames={handleReorderFrames}
                       onMoveFrameWall={handleMoveFrameWall}
                       onUpdateGlobalDimensions={handleUpdateGlobalDimensions}
+                      onApplyColorToAll={handleApplyColorToAll}
+                      roomWidth={roomSetupDone ? roomSize.width : undefined}
                     />
                   </TabsContent>
 
@@ -600,6 +747,22 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                       />
                     )}
                   </TabsContent>
+
+                  <TabsContent value="summary" className="mt-0">
+                    <SummaryPanel
+                      frames={buildState.frames}
+                      doors={buildState.doors}
+                      handles={buildState.handles}
+                      interiors={buildState.interiors}
+                      totalPrice={totalPrice}
+                      configId={configId}
+                      colors={catalog.colors}
+                      catalogHandles={catalog.handles}
+                      onEdit={(step) => handleStepChange(step)}
+                      onAddToCart={handleAddToCart}
+                      getCanvasDataUrl={() => canvasDataUrlRef.current?.() ?? undefined}
+                    />
+                  </TabsContent>
                 </div>
               </Tabs>
 
@@ -611,19 +774,33 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                   </span>
                 </div>
                 <Separator />
-                <div className="flex justify-between items-center text-lg font-bold">
-                  <span>Total Price:</span>
-                  <span data-testid="text-total-price">${totalPrice}</span>
+                <div className="flex justify-between items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSave}
+                    disabled={isSaving || buildState.frames.length === 0}
+                    data-testid="button-save-design"
+                  >
+                    <Save className="h-4 w-4 mr-1.5" />
+                    {isSaving ? "Saving…" : "Save"}
+                  </Button>
+                <div className="flex justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const steps: Array<BuildStep | 'summary'> = ['frames', 'doors', 'handles', 'interiors', 'summary'];
+                      const cur = activeTab === 'summary' ? 'summary' : buildState.step;
+                      const next = steps[steps.indexOf(cur) + 1];
+                      if (next) handleStepChange(next);
+                    }}
+                    disabled={buildState.frames.length === 0 || activeTab === 'summary'}
+                  >
+                    Next
+                  </Button>
                 </div>
-                <Button
-                  className="w-full"
-                  size="lg"
-                  onClick={handleAddToCart}
-                  disabled={buildState.frames.length === 0}
-                  data-testid="button-add-to-cart"
-                >
-                  Add to Cart
-                </Button>
+                </div>
               </div>
               </>
             )}

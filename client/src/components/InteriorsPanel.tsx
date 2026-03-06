@@ -6,9 +6,10 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { Trash2 } from "lucide-react";
+import { AlertCircle, Trash2 } from "lucide-react";
 import type { Frame, InteriorItem, InteriorItemType, Width, Depth } from "@shared/schema";
 import { INTERIOR_PRICES } from "@shared/pricing";
+import { hasInteriorCollision } from "@shared/buildState";
 
 interface InteriorsPanelProps {
   frames: Frame[];
@@ -29,6 +30,7 @@ export default function InteriorsPanel({
 }: InteriorsPanelProps) {
   const [interiorType, setInteriorType] = useState<InteriorItemType>('shelf');
   const [yPosition, setYPosition] = useState<number>(100);
+  const [collisionError, setCollisionError] = useState<string | null>(null);
 
   const selectedFrame = frames.find(f => f.id === selectedFrameId);
   const frameInteriors = interiors.filter(i => i.frameId === selectedFrameId);
@@ -38,18 +40,16 @@ export default function InteriorsPanel({
 
   const handleAddInterior = () => {
     if (!selectedFrame) return;
-    
+
+    if (hasInteriorCollision(interiors, selectedFrame.id, yPosition, interiorType)) {
+      setCollisionError(`A ${interiorType} at ${yPosition} cm overlaps with an existing item. Move the position slider to a free height.`);
+      return;
+    }
+
+    setCollisionError(null);
     const width = selectedFrame.type === 'regular' ? selectedFrame.width : selectedFrame.depth;
     const depth = selectedFrame.depth;
-    
-    const interior: Omit<InteriorItem, 'id'> = {
-      frameId: selectedFrame.id,
-      kind: interiorType,
-      y: yPosition,
-      width,
-      depth,
-    };
-    onAddInterior(interior);
+    onAddInterior({ frameId: selectedFrame.id, kind: interiorType, y: yPosition, width, depth });
   };
 
   const getFrameLabel = (frame: Frame) => {
@@ -101,7 +101,7 @@ export default function InteriorsPanel({
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label>Component Type</Label>
-              <RadioGroup value={interiorType} onValueChange={(v) => setInteriorType(v as InteriorItemType)}>
+              <RadioGroup value={interiorType} onValueChange={(v) => { setInteriorType(v as InteriorItemType); setCollisionError(null); }}>
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="shelf" id="type-shelf" data-testid="radio-interior-shelf" />
                   <Label htmlFor="type-shelf">Shelf ${INTERIOR_PRICES.shelf}</Label>
@@ -134,7 +134,7 @@ export default function InteriorsPanel({
               <div className="flex items-center gap-4">
                 <Slider
                   value={[yPosition]}
-                  onValueChange={(v) => setYPosition(v[0])}
+                  onValueChange={(v) => { setYPosition(v[0]); setCollisionError(null); }}
                   min={0}
                   max={maxHeight}
                   step={3.2}
@@ -152,13 +152,20 @@ export default function InteriorsPanel({
               <span className="text-lg font-bold" data-testid="text-interior-price">${interiorPrice}</span>
             </div>
 
-            <Button 
-              onClick={handleAddInterior} 
+            <Button
+              onClick={handleAddInterior}
               className="w-full"
               data-testid="button-add-interior"
             >
               Add {interiorType}
             </Button>
+
+            {collisionError && (
+              <div className="flex items-start gap-2 text-sm text-destructive" data-testid="interior-collision-error">
+                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>{collisionError}</span>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

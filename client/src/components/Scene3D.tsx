@@ -3,9 +3,27 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Frame, CornerFrame, InteriorItem, Door, Handle } from "@shared/schema";
+import { CORNER_FRAME_BASE_WIDTH, getCornerFrameWidth } from "@shared/schema";
 import { getFrameWidth } from "@shared/buildState";
+import { useCatalog } from "@/lib/catalogContext";
 
 // ── HTML label (CSS2DObject) — fixed pixel size at any camera distance ────────
+function makeRoomDimLabel(text: string): CSS2DObject {
+  const div = document.createElement('div');
+  div.textContent = text;
+  div.style.cssText = [
+    'background:transparent',
+    'color:#aaa',
+    'padding:2px 5px',
+    'font:400 11px system-ui,sans-serif',
+    'white-space:nowrap',
+    'pointer-events:none',
+    'user-select:none',
+    'letter-spacing:0.3px',
+  ].join(';');
+  return new CSS2DObject(div);
+}
+
 function makeWidthLabel(text: string, isTotal = false): CSS2DObject {
   const div = document.createElement('div');
   div.textContent = text;
@@ -25,6 +43,22 @@ function makeWidthLabel(text: string, isTotal = false): CSS2DObject {
   return new CSS2DObject(div);
 }
 
+// Dispose a ghost mesh and all its children's geometry + material to prevent GPU leaks
+function disposeGhost(mesh: THREE.Mesh) {
+  mesh.traverse(child => {
+    if ((child as THREE.Mesh).isMesh || (child as THREE.Line).isLine) {
+      (child as THREE.Mesh).geometry?.dispose();
+      const mat = (child as THREE.Mesh).material;
+      if (Array.isArray(mat)) mat.forEach(m => m.dispose());
+      else mat?.dispose();
+    }
+  });
+  mesh.geometry?.dispose();
+  const mat = mesh.material;
+  if (Array.isArray(mat)) mat.forEach(m => m.dispose());
+  else mat?.dispose();
+}
+
 interface Scene3DProps {
   frames: Frame[];
   interiors: InteriorItem[];
@@ -38,13 +72,16 @@ interface Scene3DProps {
   roomHeight?: number;  // cm
   globalDepth?: number; // cm — wardrobe frame depth, used to flush back wall against frames
   onMoveFrameWall?: (frameId: string, wall: 'front' | 'left-side' | 'right-side') => void;
+  onPositionFrame?: (frameId: string, newX: number) => void;
+  /** When provided, Scene3D sets `.current` to a function that returns a JPEG data URL of the 3D canvas. */
+  getCanvasRef?: React.MutableRefObject<(() => string) | null>;
 }
 
 export default function Scene3D({
   frames,
   interiors,
   doors,
-  handles,
+  handles: doorHandles,
   selectedFrameId,
   onReorderFrames,
   onSelectFrame,
@@ -53,7 +90,10 @@ export default function Scene3D({
   roomHeight = 270,
   globalDepth = 58,
   onMoveFrameWall,
+  onPositionFrame,
+  getCanvasRef,
 }: Scene3DProps) {
+  const { handles } = useCatalog();
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{
     scene: THREE.Scene;
@@ -73,6 +113,7 @@ export default function Scene3D({
     targetWall: 'front' | 'left-side' | 'right-side';
     slots: { index: number; position: number; midpoint: number }[];
     currentSlotIndex: number;
+    currentFreeX: number;
     ghostMesh: THREE.Object3D | null;
   }>({
     isDragging: false,
@@ -82,6 +123,7 @@ export default function Scene3D({
     targetWall: 'front',
     slots: [],
     currentSlotIndex: 0,
+    currentFreeX: 0,
     ghostMesh: null,
   });
 
@@ -105,12 +147,16 @@ export default function Scene3D({
   const onSelectFrameRef = useRef(onSelectFrame);
   const onReorderFramesRef = useRef(onReorderFrames);
   const onMoveFrameWallRef = useRef(onMoveFrameWall);
-  // Tracks LEFT_X and RIGHT_X for drag wall-zone detection (written by room effect, read by mouse handlers)
-  const roomDimsRef = useRef({ leftX: -50, rightX: 350 });
+  const onPositionFrameRef = useRef(onPositionFrame);
+  // Tracks wall positions for drag-zone detection (written by room effect, read by mouse handlers)
+  const roomDimsRef = useRef({ leftX: -3, rightX: 350, backZ: -34, roomDepthVal: 350 });
+  const roomWidthRef = useRef(roomWidth);
+  roomWidthRef.current = roomWidth;
   framesRef.current = frames;
   onSelectFrameRef.current = onSelectFrame;
   onReorderFramesRef.current = onReorderFrames;
   onMoveFrameWallRef.current = onMoveFrameWall;
+  onPositionFrameRef.current = onPositionFrame;
 
   // ─── Scene setup (runs once) ───────────────────────────────────────────────
   useEffect(() => {
@@ -123,7 +169,7 @@ export default function Scene3D({
     scene.background = new THREE.Color(0xede9e2);
 
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 5000);
-    camera.position.set(250, 150, 300);
+    camera.position.set(-80, 100, 300);
     camera.lookAt(0, 100, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -187,6 +233,10 @@ export default function Scene3D({
 
     sceneRef.current = { scene, camera, renderer, css2dRenderer, frameGroup, roomGroup, controls };
 
+    if (getCanvasRef) {
+      getCanvasRef.current = () => renderer.domElement.toDataURL('image/jpeg', 0.85);
+    }
+
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -222,7 +272,8 @@ export default function Scene3D({
         .sort((a, b) => a.x - b.x);
 
       const leftCorner = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'left' && f.id !== draggedFrameId);
-      let x = leftCorner ? getFrameWidth(leftCorner) : 0;
+      // Left corner arm100 extends in −X toward the left wall; only arm50 (53cm) occupies the front-wall +X axis
+      let x = leftCorner ? CORNER_FRAME_BASE_WIDTH : 0;
 
       const slots: { index: number; position: number; midpoint: number }[] = [];
       for (let i = 0; i <= otherRegularFrames.length; i++) {
@@ -241,10 +292,13 @@ export default function Scene3D({
     const calculateSlotsForSideWall = (draggedFrameId: string, wall: 'left-side' | 'right-side') => {
       const currentFrames = framesRef.current;
       const cornerOrientation = wall === 'right-side' ? 'right' : 'left';
-      const cornerFrame = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === cornerOrientation);
-      if (!cornerFrame) return [];
+      const cornerFrame = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === cornerOrientation) as CornerFrame | undefined;
 
-      const armEndZ = -cornerFrame.depth / 2 + 8 + 100;
+      // armEndZ: where side-wall slots begin on the Z axis.
+      // With a corner frame use its arm geometry; without one, start right at the back wall.
+      const armEndZ = cornerFrame
+        ? -cornerFrame.depth / 2 + 8 + 100
+        : roomDimsRef.current.backZ;
       const otherSideFrames = currentFrames
         .filter(f => f.wall === wall && f.id !== draggedFrameId && f.type === 'regular')
         .sort((a, b) => a.x - b.x);
@@ -321,6 +375,7 @@ export default function Scene3D({
             targetWall: wall,
             slots,
             currentSlotIndex: currentIndex,
+            currentFreeX: frame.x,
             ghostMesh: null,
           };
           skipCameraUpdateRef.current = true;
@@ -337,12 +392,17 @@ export default function Scene3D({
         const { leftX, rightX } = roomDimsRef.current;
         const mouseX = planeIntersectPoint.x;
         const currentFrames = framesRef.current;
-        const hasLeftCorner  = currentFrames.some(f => f.type === 'corner' && (f as CornerFrame).orientation === 'left');
-        const hasRightCorner = currentFrames.some(f => f.type === 'corner' && (f as CornerFrame).orientation === 'right');
 
+        // Wall-switch fires only when the frame's leading edge has crossed the wall
+        // surface by WALL_SWITCH_THRESHOLD cm — prevents premature switching.
+        const WALL_SWITCH_THRESHOLD = 15; // cm
+        const frame0 = dragStateRef.current.draggedFrame!;
+        const frameWidth0 = getFrameWidth(frame0);
+        const frameLeftEdge  = mouseX - frameWidth0 / 2; // leading edge when approaching left wall
+        const frameRightEdge = mouseX + frameWidth0 / 2; // leading edge when approaching right wall
         let newTargetWall: 'front' | 'left-side' | 'right-side' = 'front';
-        if (hasLeftCorner  && mouseX < leftX  + 120) newTargetWall = 'left-side';
-        else if (hasRightCorner && mouseX > rightX - 120) newTargetWall = 'right-side';
+        if (frameLeftEdge  < leftX  - WALL_SWITCH_THRESHOLD) newTargetWall = 'left-side';
+        else if (frameRightEdge > rightX + WALL_SWITCH_THRESHOLD) newTargetWall = 'right-side';
 
         const wallChanged = newTargetWall !== dragStateRef.current.targetWall;
         if (wallChanged) {
@@ -354,51 +414,155 @@ export default function Scene3D({
         }
 
         const targetWall = dragStateRef.current.targetWall;
-        const mouseCoord  = targetWall === 'front' ? planeIntersectPoint.x : planeIntersectPoint.z;
-        const slots = dragStateRef.current.slots;
-        if (slots.length === 0) return;
+        const frame = dragStateRef.current.draggedFrame!;
+        const frameWidth = getFrameWidth(frame);
 
-        let nearestSlotIndex = 0;
-        for (let i = 0; i < slots.length; i++) {
-          if (mouseCoord < slots[i].midpoint) { nearestSlotIndex = i; break; }
-          if (i === slots.length - 1) nearestSlotIndex = slots.length - 1;
-        }
+        if (targetWall === 'front') {
+          // ── Free positioning on the front wall ─────────────────────────────────
+          // Compute valid placement bounds in frame-space (x=0 = left wall inner face)
+          const leftCornerF  = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'left');
+          const rightCornerF = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'right' && f.id !== dragStateRef.current.draggedFrameId);
+          // Left corner arm100 goes in −X; only arm50 (53cm) blocks the front wall +X axis
+          const leftBound  = leftCornerF  ? CORNER_FRAME_BASE_WIDTH : 0;
+          const rightBound = rightCornerF ? rightCornerF.x              : roomWidthRef.current;
 
-        if (nearestSlotIndex !== dragStateRef.current.currentSlotIndex || !dragStateRef.current.ghostMesh || wallChanged) {
-          dragStateRef.current.currentSlotIndex = nearestSlotIndex;
+          const rawX = planeIntersectPoint.x - frameWidth / 2;
+          let snappedX = Math.round(rawX);
+          // Clamp to wall bounds
+          snappedX = Math.max(leftBound, Math.min(snappedX, rightBound - frameWidth));
 
-          if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
-            frameGroup.remove(dragStateRef.current.ghostMesh);
-          }
+          // Collision resolution: build occupied ranges from other front frames
+          const otherFront = currentFrames.filter(f =>
+            f.id !== dragStateRef.current.draggedFrameId &&
+            f.wall !== 'left-side' && f.wall !== 'right-side'
+          );
+          // Corner frames: only arm50 (CORNER_FRAME_BASE_WIDTH=53) occupies the front-wall axis
+          // (arm100 extends perpendicular into the side wall, not along the front wall)
+          const occupied = otherFront.map(f => [f.x, f.x + (f.type === 'corner' ? CORNER_FRAME_BASE_WIDTH : getFrameWidth(f))] as [number, number]);
+          console.log('[collision] occupied ranges:', occupied);
+          const overlaps = (x: number) => occupied.some(([a, b]) => x < b && x + frameWidth > a);
 
-          const frame = dragStateRef.current.draggedFrame!;
-          const snappedPosition = slots[nearestSlotIndex].position;
-          const frameWidth = getFrameWidth(frame);
-
-          const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.3 });
-          const ghostGeo = new THREE.BoxGeometry(frameWidth, frame.height, frame.depth);
-          const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
-
-          if (targetWall === 'front') {
-            ghostMesh.position.set(snappedPosition + frameWidth / 2, frame.height / 2, 0);
-          } else {
-            const cornerOrientation = targetWall === 'right-side' ? 'right' : 'left';
-            const cornerFrame = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === cornerOrientation) as CornerFrame | undefined;
-            if (cornerFrame) {
-              const armPosX = targetWall === 'right-side'
-                ? cornerFrame.x + 53 + cornerFrame.depth / 2
-                : cornerFrame.x - cornerFrame.depth / 2;
-              ghostMesh.rotation.y = targetWall === 'right-side' ? -Math.PI / 2 : Math.PI / 2;
-              ghostMesh.position.set(armPosX, frame.height / 2, snappedPosition + frameWidth / 2);
+          if (overlaps(snappedX)) {
+            const candidates = [
+              leftBound,
+              ...occupied.flatMap(([a, b]) => [a - frameWidth, b]),
+            ]
+              .filter(c => c >= leftBound && c + frameWidth <= rightBound)
+              .filter(c => !overlaps(c));
+            if (candidates.length > 0) {
+              snappedX = candidates.reduce((best, c) =>
+                Math.abs(c - rawX) < Math.abs(best - rawX) ? c : best
+              );
             }
           }
 
-          ghostMesh.add(new THREE.LineSegments(
-            new THREE.EdgesGeometry(ghostGeo),
-            new THREE.LineBasicMaterial({ color: 0x22c55e, linewidth: 2 })
-          ));
-          frameGroup.add(ghostMesh);
-          dragStateRef.current.ghostMesh = ghostMesh;
+          dragStateRef.current.currentFreeX = snappedX;
+
+          // Create ghost once; update its position every move
+          if (!dragStateRef.current.ghostMesh || wallChanged) {
+            if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
+              disposeGhost(dragStateRef.current.ghostMesh as THREE.Mesh);
+              frameGroup.remove(dragStateRef.current.ghostMesh);
+            }
+            const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.3 });
+            const ghostGeo = new THREE.BoxGeometry(frameWidth, frame.height, frame.depth);
+            const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
+            ghostMesh.position.set(snappedX + frameWidth / 2, frame.height / 2, 0);
+            ghostMesh.add(new THREE.LineSegments(
+              new THREE.EdgesGeometry(ghostGeo),
+              new THREE.LineBasicMaterial({ color: 0x22c55e, linewidth: 2 })
+            ));
+            frameGroup.add(ghostMesh);
+            dragStateRef.current.ghostMesh = ghostMesh;
+          } else {
+            dragStateRef.current.ghostMesh.position.x = snappedX + frameWidth / 2;
+          }
+        } else {
+          // ── Free positioning on side walls ─────────────────────────────────────
+          const BB = 2; // baseboard thickness (cm) — keeps frame from clipping the skirting
+          const { backZ, roomDepthVal, leftX: wLeftX, rightX: wRightX } = roomDimsRef.current;
+
+          // ── Bug 1: corner arm footprint ──────────────────────────────────────────
+          // The corner arm occupies world-Z from (armEndZ − 100) to armEndZ.
+          // Using armEndZ as minZ registers that entire range as off-limits so frames
+          // cannot be placed inside the arm. This also gives Bug-3's snap-to-corner
+          // behaviour: minZ is the first valid position, flush against the arm end.
+          const cornerOrientation = targetWall === 'right-side' ? 'right' : 'left';
+          const cornerFrameForWall = currentFrames.find(f =>
+            f.type === 'corner' && (f as CornerFrame).orientation === cornerOrientation
+          ) as CornerFrame | undefined;
+          // armEndZ: absolute world-Z where the corner arm terminates.
+          // null when no corner exists (no-corner free-placement mode).
+          const armEndZ = cornerFrameForWall
+            ? -cornerFrameForWall.depth / 2 + 8 + 100
+            : null;
+
+          // Z axis: freely draggable along the wall, clamped to room depth bounds.
+          const rawZ = planeIntersectPoint.z - frameWidth / 2;
+          const minZ = armEndZ ?? (backZ + BB); // arm end takes priority over baseboard offset
+          const maxZ = backZ + roomDepthVal - frameWidth;
+          let clampedZ = Math.max(minZ, Math.min(Math.round(rawZ), maxZ));
+
+          // ── Bug 2: Z-axis collision with correct coordinate normalisation ────────
+          // Corner-present: handleMoveFrameWall packs frame.x as Z *relative* to
+          // armEndZ (legacy slot system). No-corner: frame.x is *absolute* world-Z.
+          // Both cases are converted to absolute Z before comparing with clampedZ
+          // (which is always absolute), fixing the axis/coordinate mismatch.
+          const otherSide = currentFrames.filter(f =>
+            f.wall === targetWall && f.id !== dragStateRef.current.draggedFrameId && f.type === 'regular'
+          );
+          const occupiedZ = otherSide.map(f => {
+            const zStart = armEndZ != null ? armEndZ + f.x : f.x; // → absolute world-Z
+            return [zStart, zStart + getFrameWidth(f)] as [number, number];
+          });
+          const overlapsZ = (z: number) => occupiedZ.some(([a, b]) => z < b && z + frameWidth > a);
+
+          if (overlapsZ(clampedZ)) {
+            const candidates = [
+              minZ,
+              ...occupiedZ.flatMap(([a, b]) => [a - frameWidth, b]),
+            ]
+              .filter(c => c >= minZ && c + frameWidth <= backZ + roomDepthVal)
+              .filter(c => !overlapsZ(c));
+            if (candidates.length > 0) {
+              clampedZ = candidates.reduce((best, c) =>
+                Math.abs(c - rawZ) < Math.abs(best - rawZ) ? c : best
+              );
+            }
+          }
+
+          // Convert back to frame.x-compatible format before saving:
+          // corner-present → relative to armEndZ; no-corner → absolute Z.
+          dragStateRef.current.currentFreeX = armEndZ != null ? clampedZ - armEndZ : clampedZ;
+
+          // X axis: locked — back face flush with wall inner surface + baseboard offset
+          const armPosX = cornerFrameForWall
+            ? (targetWall === 'right-side'
+                ? cornerFrameForWall.x + CORNER_FRAME_BASE_WIDTH + cornerFrameForWall.depth / 2
+                : cornerFrameForWall.x - cornerFrameForWall.depth / 2)
+            : (targetWall === 'left-side'
+                ? wLeftX + BB + frame.depth / 2
+                : wRightX - BB - frame.depth / 2);
+
+          if (!dragStateRef.current.ghostMesh || wallChanged) {
+            if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
+              disposeGhost(dragStateRef.current.ghostMesh as THREE.Mesh);
+              frameGroup.remove(dragStateRef.current.ghostMesh);
+            }
+            const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.3 });
+            const ghostGeo = new THREE.BoxGeometry(frameWidth, frame.height, frame.depth);
+            const ghostMesh = new THREE.Mesh(ghostGeo, ghostMaterial);
+            ghostMesh.rotation.y = targetWall === 'right-side' ? -Math.PI / 2 : Math.PI / 2;
+            ghostMesh.position.set(armPosX, frame.height / 2, clampedZ + frameWidth / 2);
+            ghostMesh.add(new THREE.LineSegments(
+              new THREE.EdgesGeometry(ghostGeo),
+              new THREE.LineBasicMaterial({ color: 0x22c55e, linewidth: 2 })
+            ));
+            frameGroup.add(ghostMesh);
+            dragStateRef.current.ghostMesh = ghostMesh;
+          } else {
+            dragStateRef.current.ghostMesh.position.z = clampedZ + frameWidth / 2;
+          }
         }
       } else if (!pendingDragRef.current) {
         // Hover cursor — only when not in a pending drag
@@ -418,54 +582,21 @@ export default function Scene3D({
 
       if (dragStateRef.current.isDragging && dragStateRef.current.draggedFrameId) {
         if (dragStateRef.current.ghostMesh && frameGroup.children.includes(dragStateRef.current.ghostMesh)) {
+          disposeGhost(dragStateRef.current.ghostMesh as THREE.Mesh);
           frameGroup.remove(dragStateRef.current.ghostMesh);
         }
 
-        const finalSlotIndex = dragStateRef.current.currentSlotIndex;
-        const draggedId      = dragStateRef.current.draggedFrameId!;
-        const sourceWall     = dragStateRef.current.dragWall;
-        const targetWall     = dragStateRef.current.targetWall;
-        const currentFrames  = framesRef.current;
+        const draggedId     = dragStateRef.current.draggedFrameId!;
+        const sourceWall    = dragStateRef.current.dragWall;
+        const targetWall    = dragStateRef.current.targetWall;
 
-        if (targetWall !== sourceWall) {
-          // ── Cross-wall move: delegate to PaxConfigurator ──────────────────────
-          if (onMoveFrameWallRef.current) onMoveFrameWallRef.current(draggedId, targetWall);
-        } else {
-          // ── Same-wall reorder (existing logic) ────────────────────────────────
-          const newFrameOrder: string[] = [];
-
-          if (targetWall === 'front') {
-            const leftCorner  = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'left'  && f.id !== draggedId);
-            const rightCorner = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'right' && f.id !== draggedId);
-            const otherRegular = currentFrames
-              .filter(f => f.id !== draggedId && f.type !== 'corner' && f.wall !== 'right-side' && f.wall !== 'left-side')
-              .sort((a, b) => a.x - b.x);
-            const sideWallFrames = currentFrames.filter(f => f.wall === 'right-side' || f.wall === 'left-side');
-
-            if (leftCorner) newFrameOrder.push(leftCorner.id);
-            for (let i = 0; i <= otherRegular.length; i++) {
-              if (i === finalSlotIndex) newFrameOrder.push(draggedId);
-              if (i < otherRegular.length) newFrameOrder.push(otherRegular[i].id);
-            }
-            if (rightCorner) newFrameOrder.push(rightCorner.id);
-            sideWallFrames.forEach(f => newFrameOrder.push(f.id));
-          } else {
-            const frontFrames = currentFrames.filter(f => f.wall !== 'left-side' && f.wall !== 'right-side');
-            const otherWall   = targetWall === 'right-side' ? 'left-side' : 'right-side';
-            const otherWallFrames = currentFrames.filter(f => f.wall === otherWall);
-            const sameWallOther   = currentFrames
-              .filter(f => f.wall === targetWall && f.id !== draggedId && f.type === 'regular')
-              .sort((a, b) => a.x - b.x);
-
-            frontFrames.forEach(f => newFrameOrder.push(f.id));
-            for (let i = 0; i <= sameWallOther.length; i++) {
-              if (i === finalSlotIndex) newFrameOrder.push(draggedId);
-              if (i < sameWallOther.length) newFrameOrder.push(sameWallOther[i].id);
-            }
-            otherWallFrames.forEach(f => newFrameOrder.push(f.id));
-          }
-
-          if (onReorderFramesRef.current) onReorderFramesRef.current(newFrameOrder);
+        // ── Cross-wall move first (changes frame.wall) ────────────────────────
+        if (targetWall !== sourceWall && onMoveFrameWallRef.current) {
+          onMoveFrameWallRef.current(draggedId, targetWall);
+        }
+        // ── Free position: applies to front wall (X) and side walls (Z) ─────────
+        if (onPositionFrameRef.current) {
+          onPositionFrameRef.current(draggedId, dragStateRef.current.currentFreeX);
         }
 
         dragStateRef.current.isDragging       = false;
@@ -526,11 +657,14 @@ export default function Scene3D({
     if (!sceneRef.current) return;
     const { roomGroup } = sceneRef.current;
 
-    // Dispose and clear previous room meshes
+    // Dispose and clear previous room meshes (Mesh and Line both need geometry + material disposed)
     while (roomGroup.children.length > 0) {
       const child = roomGroup.children[0];
-      if ((child as THREE.Mesh).isMesh) {
-        ((child as THREE.Mesh).geometry).dispose();
+      if ((child as THREE.Mesh).isMesh || (child as THREE.Line).isLine) {
+        (child as THREE.Mesh).geometry?.dispose();
+        const mat = (child as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach(m => m.dispose());
+        else mat?.dispose();
       }
       roomGroup.remove(child);
     }
@@ -543,8 +677,8 @@ export default function Scene3D({
     const leftCorner = frames.find(
       f => f.type === 'corner' && (f as CornerFrame).orientation === 'left'
     );
-    const LEFT_X = leftCorner ? -(leftCorner.depth + 5) : -50;
-    const roomRight = LEFT_X + roomWidth + 100; // 100 cm margin on the right
+    const LEFT_X = leftCorner ? -(leftCorner.depth + 5) : -3;
+    const roomRight = roomWidth + 3; // fixed small buffer — right wall always near roomWidth
     const centerX = (LEFT_X + roomRight) / 2;
     const centerZ = BACK_Z + roomDepth / 2;
 
@@ -553,14 +687,14 @@ export default function Scene3D({
     const baseboardMat = new THREE.MeshStandardMaterial({ color: 0xd8d3ca, roughness: 0.8, metalness: 0.0 });
 
     // Floor
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth + 100, roomDepth), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomRight - LEFT_X, roomDepth), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(centerX, 0, centerZ);
     floor.receiveShadow = true;
     roomGroup.add(floor);
 
     // Back wall
-    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth + 100, roomHeight), wallMat);
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(roomRight - LEFT_X, roomHeight), wallMat);
     backWall.position.set(centerX, roomHeight / 2, BACK_Z);
     backWall.receiveShadow = true;
     roomGroup.add(backWall);
@@ -579,7 +713,7 @@ export default function Scene3D({
     rightWall.receiveShadow = true;
     roomGroup.add(rightWall);
 
-    const roomW = roomWidth + 100;
+    const roomW = roomRight - LEFT_X;
 
     // ── Baseboards (bottom, 8 cm tall × 2 cm deep) ──────────────────────────
     // Back wall
@@ -588,23 +722,64 @@ export default function Scene3D({
     bbBack.receiveShadow = true;
     roomGroup.add(bbBack);
 
-    // Left wall
-    const bbLeft = new THREE.Mesh(new THREE.BoxGeometry(roomDepth, 8, 2), baseboardMat);
+    // Left wall — shortened by 2 cm at the back to avoid z-fighting with bbBack
+    const sideLen = roomDepth - 2;
+    const sideCenterZ = BACK_Z + 2 + sideLen / 2;
+    const bbLeft = new THREE.Mesh(new THREE.BoxGeometry(sideLen, 8, 2), baseboardMat);
     bbLeft.rotation.y = Math.PI / 2;
-    bbLeft.position.set(LEFT_X + 1, 4, centerZ);
+    bbLeft.position.set(LEFT_X + 1, 4, sideCenterZ);
     bbLeft.receiveShadow = true;
     roomGroup.add(bbLeft);
 
-    // Right wall
-    const bbRight = new THREE.Mesh(new THREE.BoxGeometry(roomDepth, 8, 2), baseboardMat);
+    // Right wall — same shortening
+    const bbRight = new THREE.Mesh(new THREE.BoxGeometry(sideLen, 8, 2), baseboardMat);
     bbRight.rotation.y = -Math.PI / 2;
-    bbRight.position.set(roomRight - 1, 4, centerZ);
+    bbRight.position.set(roomRight - 1, 4, sideCenterZ);
     bbRight.receiveShadow = true;
     roomGroup.add(bbRight);
 
 
-    // Expose wall X positions for drag-zone detection in mouse handlers
-    roomDimsRef.current = { leftX: LEFT_X, rightX: roomRight };
+    // Expose wall positions for drag-zone detection in mouse handlers
+    roomDimsRef.current = { leftX: LEFT_X, rightX: roomRight, backZ: BACK_Z, roomDepthVal: roomDepth };
+
+    // ── Room dimension labels ─────────────────────────────────────────────────
+    // Separate from frame labels — added to roomGroup so they rebuild with room dims.
+    const FRONT_Z = BACK_Z + roomDepth;
+    const DIM_OFFSET = 28; // cm gap from room edge to dimension line
+    const TICK = 7;        // tick mark half-length (cm)
+    const dimMat = new THREE.LineBasicMaterial({ color: 0xbbbbbb, transparent: true, opacity: 0.45 });
+
+    const makeDimLine = (pts: THREE.Vector3[]) => {
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      return new THREE.Line(geo, dimMat);
+    };
+
+    // 1. WIDTH — horizontal line in front of the room front edge, spanning x=0 to x=roomWidth
+    const widthZ = FRONT_Z + DIM_OFFSET;
+    roomGroup.add(makeDimLine([new THREE.Vector3(0, 2, widthZ), new THREE.Vector3(roomWidth, 2, widthZ)]));
+    roomGroup.add(makeDimLine([new THREE.Vector3(0, 2 - TICK, widthZ), new THREE.Vector3(0, 2 + TICK, widthZ)]));
+    roomGroup.add(makeDimLine([new THREE.Vector3(roomWidth, 2 - TICK, widthZ), new THREE.Vector3(roomWidth, 2 + TICK, widthZ)]));
+    const widthLabel = makeRoomDimLabel(`Width: ${roomWidth} cm`);
+    widthLabel.position.set(roomWidth / 2, 2, widthZ);
+    roomGroup.add(widthLabel);
+
+    // 2. DEPTH — line along the left side of the room (runs back→front)
+    const depthX = LEFT_X - DIM_OFFSET;
+    roomGroup.add(makeDimLine([new THREE.Vector3(depthX, 2, BACK_Z), new THREE.Vector3(depthX, 2, FRONT_Z)]));
+    roomGroup.add(makeDimLine([new THREE.Vector3(depthX - TICK, 2, BACK_Z), new THREE.Vector3(depthX + TICK, 2, BACK_Z)]));
+    roomGroup.add(makeDimLine([new THREE.Vector3(depthX - TICK, 2, FRONT_Z), new THREE.Vector3(depthX + TICK, 2, FRONT_Z)]));
+    const depthLabel = makeRoomDimLabel(`Depth: ${roomDepth} cm`);
+    depthLabel.position.set(depthX, 2, centerZ);
+    roomGroup.add(depthLabel);
+
+    // 3. HEIGHT — vertical line on the right side of the room (avoids overlapping depth label)
+    const heightX = roomRight + DIM_OFFSET;
+    roomGroup.add(makeDimLine([new THREE.Vector3(heightX, 0, centerZ), new THREE.Vector3(heightX, roomHeight, centerZ)]));
+    roomGroup.add(makeDimLine([new THREE.Vector3(heightX - TICK, 0, centerZ), new THREE.Vector3(heightX + TICK, 0, centerZ)]));
+    roomGroup.add(makeDimLine([new THREE.Vector3(heightX - TICK, roomHeight, centerZ), new THREE.Vector3(heightX + TICK, roomHeight, centerZ)]));
+    const heightLabel = makeRoomDimLabel(`Height: ${roomHeight} cm`);
+    heightLabel.position.set(heightX, roomHeight / 2, centerZ);
+    roomGroup.add(heightLabel);
   }, [roomWidth, roomDepth, roomHeight, globalDepth, frames]);
 
   // Create realistic hollow wardrobe frame from individual panels
@@ -715,30 +890,40 @@ export default function Scene3D({
     sortedFrames.forEach((frame) => {
       const isSelected = selectedFrameId === frame.id;
 
+      // BB = baseboard thickness (cm) — offset keeps frame clear of skirting
+      const BB = 2;
+
       if (frame.wall === 'right-side' && frame.type === 'regular') {
-        if (!rightCornerFrame) return;
-        const arm50Width = 53;
-        const cornerDepth = rightCornerFrame.depth;
-        const armPosX = rightCornerFrame.x + arm50Width + cornerDepth / 2;
-        const armEndZ = -cornerDepth / 2 + 8 + 100;
+        const refDepth = rightCornerFrame?.depth ?? frame.depth;
+        // X: flush against the wall + baseboard offset
+        const armPosX = rightCornerFrame
+          ? rightCornerFrame.x + CORNER_FRAME_BASE_WIDTH + refDepth / 2
+          : roomDimsRef.current.rightX - BB - refDepth / 2;
+        // Z: corner frames use armEndZ-relative; no-corner frames store absolute world Z in frame.x
+        const posZ = rightCornerFrame
+          ? -refDepth / 2 + 8 + 100 + frame.x          // relative to armEndZ (legacy)
+          : frame.x;                                    // absolute world Z (free-placement)
         const frameGroup3D = createRealisticFrame(frame.width, frame.height, frame.depth, frame.color, 0, isSelected, frame.id);
         frameGroup3D.rotation.y = -Math.PI / 2;
-        frameGroup3D.position.set(armPosX, 0, armEndZ + frame.x);
+        frameGroup3D.position.set(armPosX, 0, posZ);
         frameGroup.add(frameGroup3D);
         return;
       }
 
       if (frame.wall === 'left-side' && frame.type === 'regular') {
-        if (!leftCornerFrame) return;
-        const cornerDepth = leftCornerFrame.depth;
-        const armPosX = leftCornerFrame.x - cornerDepth / 2;
-        const armEndZ = -cornerDepth / 2 + 8 + 100;
+        const refDepth = leftCornerFrame?.depth ?? frame.depth;
+        // X: flush against the wall + baseboard offset
+        const armPosX = leftCornerFrame
+          ? leftCornerFrame.x - refDepth / 2
+          : roomDimsRef.current.leftX + BB + refDepth / 2;
+        // Z: corner frames use armEndZ-relative; no-corner frames store absolute world Z in frame.x.
+        // rotation.y = +PI/2 → local +X maps to world -Z, so pivot is at the far-Z edge of the frame.
+        const posZ = leftCornerFrame
+          ? -refDepth / 2 + 8 + 100 + frame.x + frame.width   // relative (legacy)
+          : frame.x + frame.width;                             // absolute world Z
         const frameGroup3D = createRealisticFrame(frame.width, frame.height, frame.depth, frame.color, 0, isSelected, frame.id);
-        // rotation.y = +PI/2 matches the left corner arm — open face points toward +X (wardrobe interior).
-        // With this rotation local +X maps to world -Z, so offset by +frame.width to keep the frame
-        // spanning from armEndZ+frame.x to armEndZ+frame.x+frame.width (same physical zone as right side).
         frameGroup3D.rotation.y = Math.PI / 2;
-        frameGroup3D.position.set(armPosX, 0, armEndZ + frame.x + frame.width);
+        frameGroup3D.position.set(armPosX, 0, posZ);
         frameGroup.add(frameGroup3D);
         return;
       }
@@ -822,7 +1007,7 @@ export default function Scene3D({
           doorMesh.castShadow = true; doorMesh.receiveShadow = true;
           frameGroup.add(doorMesh);
 
-          const doorHandle = handles.find(h => h.doorId === door.id);
+          const doorHandle = doorHandles.find(h => h.doorId === door.id);
           if (doorHandle && doorHandle.type !== 'none') {
             const handleColorMap: Record<string, number> = { silver: 0xc0c0c0, black: 0x222222, brass: 0xb5a642, white: 0xf0f0f0 };
             const handleMat = new THREE.MeshStandardMaterial({ color: handleColorMap[doorHandle.color] ?? 0xc0c0c0, metalness: 0.7, roughness: 0.3 });
@@ -843,6 +1028,15 @@ export default function Scene3D({
               handleMesh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), handleMat);
             } else if (doorHandle.type === 'knob-square') {
               handleMesh = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 2.5), handleMat);
+            } else {
+              // Custom handle from catalog — use lengthMm for a bar, fallback to knob
+              const catalogEntry = handles.find(h => h.id === doorHandle.type);
+              if (catalogEntry?.lengthMm) {
+                const len = catalogEntry.lengthMm / 10; // mm → cm (scene units)
+                handleMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, len, 8), handleMat);
+              } else {
+                handleMesh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), handleMat);
+              }
             }
             if (handleMesh) {
               handleMesh.position.set(handleX, midY, doorFaceZ);
@@ -866,7 +1060,7 @@ export default function Scene3D({
 
         const panelThickness = 1.8;
         const arm100Width = 100;
-        const arm50Width = 53;
+        const arm50Width = CORNER_FRAME_BASE_WIDTH; // physical front-face width (geometry only)
         const depth = frame.depth;
         const height = frame.height;
         const isRightCorner = frame.orientation === 'right';
@@ -1031,32 +1225,62 @@ export default function Scene3D({
       }
     });
 
-    // ── Width labels (CSS2DObjects — fixed pixel size at any camera distance) ──
-    const frontRegular = frames.filter(f => f.wall !== 'left-side' && f.wall !== 'right-side' && f.type === 'regular');
-    if (frontRegular.length > 0) {
-      const maxH = frontRegular[0].height;
+    // ── Width labels — all front-wall frames (regular + corner) ──────────────
+    if (frontFrames.length > 0) {
+      const maxH = frontFrames[0].height;
       let totalW = 0;
       let minCX = Infinity, maxCX = -Infinity;
 
-      frontRegular.forEach(f => {
-        const fw = getFrameWidth(f);
+      frontFrames.forEach(f => {
+        const fw = getFrameWidth(f); // handles both regular (f.width) and corner (53 + depth)
         totalW += fw;
         const cx = f.x + fw / 2;
         if (cx < minCX) minCX = cx;
         if (cx > maxCX) maxCX = cx;
 
         const label = makeWidthLabel(`${fw} cm`);
-        label.position.set(cx, maxH + 12, 0);
+        label.position.set(cx, f.height + 12, 0);
         frameGroup.add(label);
       });
 
-      if (frontRegular.length > 1) {
+      if (frontFrames.length > 1) {
         const totalLabel = makeWidthLabel(`Total: ${totalW} cm`, true);
         totalLabel.position.set((minCX + maxCX) / 2, maxH + 26, 0);
         frameGroup.add(totalLabel);
       }
     }
-  }, [frames, interiors, doors, handles, selectedFrameId]);
+
+    // ── Side-wall frame labels ───────────────────────────────────────────────
+    // For both walls (with or without a corner frame), the world-Z center of
+    // a side-wall frame simplifies to:  armEndZ + f.x + fw/2
+    // where armEndZ = cornerFrame ? -cornerFrame.depth/2 + 8 + 100 : 0
+    const { leftX, rightX } = roomDimsRef.current;
+    const BB_LABEL = 2; // baseboard offset (matches renderer)
+
+    const addSideLabel = (
+      f: Frame,
+      cornerFrame: CornerFrame | undefined,
+      wall: 'left-side' | 'right-side',
+    ) => {
+      const fw = getFrameWidth(f);
+      const refDepth = cornerFrame?.depth ?? f.depth;
+      const armEndZ = cornerFrame ? -cornerFrame.depth / 2 + 8 + 100 : 0;
+      const centerZ = armEndZ + f.x + fw / 2;
+      const posX = wall === 'right-side'
+        ? (cornerFrame ? cornerFrame.x + CORNER_FRAME_BASE_WIDTH + refDepth / 2 : rightX - BB_LABEL - refDepth / 2)
+        : (cornerFrame ? cornerFrame.x - refDepth / 2 : leftX + BB_LABEL + refDepth / 2);
+      const label = makeWidthLabel(`${fw} cm`);
+      label.position.set(posX, f.height + 12, centerZ);
+      frameGroup.add(label);
+    };
+
+    rightSideFrames.filter(f => f.type === 'regular').forEach(f =>
+      addSideLabel(f, rightCornerFrame, 'right-side')
+    );
+    leftSideFrames.filter(f => f.type === 'regular').forEach(f =>
+      addSideLabel(f, leftCornerFrame, 'left-side')
+    );
+  }, [frames, interiors, doors, doorHandles, selectedFrameId, handles]);
 
   // ─── Camera repositioning — only when frames are added/removed, not reordered ───
   useEffect(() => {
@@ -1083,17 +1307,32 @@ export default function Scene3D({
       const totalWidth = maxX - minX;
       const centerX = (minX + maxX) / 2;
       const avgHeight = allFrames.reduce((sum, f) => sum + f.height, 0) / allFrames.length;
-
-      const distance = Math.max(totalWidth * 0.7, avgHeight * 1.1, 250);
       const cameraHeight = avgHeight * 0.6;
-      const cameraX = centerX - totalWidth * 0.15;
+
+      const hasCorner = allFrames.some(f => f.type === 'corner');
+
+      let targetX: number;
+      let cameraX: number;
+      let distance: number;
+
+      if (hasCorner) {
+        // Corner frame: center the view on the whole wardrobe
+        targetX = centerX;
+        cameraX = centerX - totalWidth * 0.15;
+        distance = Math.max(totalWidth * 0.7, avgHeight * 1.1, 250);
+      } else {
+        // No corner: left-corner-of-room perspective — camera near the left wall looking right
+        targetX = minX;
+        cameraX = minX - 80;
+        distance = 300;
+      }
 
       sceneRef.current.camera.position.set(cameraX, cameraHeight, distance);
-      sceneRef.current.controls.target.set(centerX, avgHeight / 2, 0);
+      sceneRef.current.controls.target.set(targetX, avgHeight / 2, 0);
       sceneRef.current.controls.update();
     } else {
-      sceneRef.current.camera.position.set(100, 100, 250);
-      sceneRef.current.controls.target.set(50, 100, 0);
+      sceneRef.current.camera.position.set(0, 100, 250);
+      sceneRef.current.controls.target.set(0, 100, 0);
       sceneRef.current.controls.update();
     }
   }, [frames]); // selectedFrameId intentionally excluded — camera must not jump on select

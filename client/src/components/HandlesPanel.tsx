@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
-import type { Door, Handle, HandleType, HandleColor } from "@shared/schema";
-import { HANDLE_CATALOG } from "@shared/pricing";
+import type { Door, Handle } from "@shared/schema";
+import { useCatalog } from "@/lib/catalogContext";
 
 interface HandlesPanelProps {
   doors: Door[];
@@ -15,28 +15,39 @@ interface HandlesPanelProps {
   onRemoveHandle: (handleId: string) => void;
 }
 
-const COLOR_SWATCH: Record<HandleColor, string> = {
+const NAMED_SWATCH: Record<string, string> = {
   silver: 'bg-gray-300',
   black: 'bg-gray-900',
   brass: 'bg-yellow-600',
   white: 'bg-white border border-gray-300',
 };
 
+function colorSwatch(c: string): string {
+  return NAMED_SWATCH[c] ?? 'bg-gray-400';
+}
+
 export default function HandlesPanel({
   doors,
-  handles,
+  handles: doorHandles,
   onAddHandle,
   onRemoveHandle,
 }: HandlesPanelProps) {
+  const { handles } = useCatalog();
+
   const [selectedDoorId, setSelectedDoorId] = useState<string>("");
-  const [handleType, setHandleType] = useState<HandleType>('bar-small');
-  const [color, setColor] = useState<HandleColor>('silver');
+  const [handleType, setHandleType] = useState<string>(handles[0]?.id ?? 'none');
+  const [color, setColor] = useState<string>('silver');
 
-  const catalogEntry = HANDLE_CATALOG[handleType];
-  const availableColors = catalogEntry.availableColors;
+  // Sync handleType when catalog loads after mount (handles may be empty on first render)
+  useEffect(() => {
+    if (handles.length > 0 && (handleType === 'none' || !handles.find(h => h.id === handleType))) {
+      setHandleType(handles[0].id);
+    }
+  }, [handles]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Reset color if not available for newly selected type
-  const safeColor = availableColors.includes(color) ? color : (availableColors[0] ?? 'silver');
+  const catalogEntry = handles.find(h => h.id === handleType) ?? handles[0];
+  const availableColors = catalogEntry?.availableColors ?? [];
+  const safeColor = availableColors.includes(color) ? color : (availableColors[0] ?? '');
 
   const handleAddHandle = () => {
     if (!selectedDoorId) return;
@@ -47,10 +58,10 @@ export default function HandlesPanel({
     });
   };
 
-  const handleSelectType = (type: HandleType) => {
+  const handleSelectType = (type: string) => {
     setHandleType(type);
-    const entry = HANDLE_CATALOG[type];
-    if (!entry.availableColors.includes(color) && entry.availableColors.length > 0) {
+    const entry = handles.find(h => h.id === type);
+    if (entry && !entry.availableColors.includes(color) && entry.availableColors.length > 0) {
       setColor(entry.availableColors[0]);
     }
   };
@@ -84,7 +95,7 @@ export default function HandlesPanel({
               <div className="space-y-2">
                 <Label>Handle Type</Label>
                 <div className="grid grid-cols-1 gap-2">
-                  {(Object.values(HANDLE_CATALOG) as typeof HANDLE_CATALOG[HandleType][]).map((entry) => (
+                  {handles.map((entry) => (
                     <button
                       key={entry.id}
                       type="button"
@@ -97,16 +108,21 @@ export default function HandlesPanel({
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <div>
-                          <span className="font-medium text-sm">{entry.name}</span>
-                          <p className="text-xs text-muted-foreground mt-0.5">{entry.description}</p>
+                        <div className="flex items-center gap-2.5">
+                          {entry.imageUrl && (
+                            <img src={entry.imageUrl} alt={entry.name} className="h-8 w-8 rounded object-cover border border-border shrink-0" />
+                          )}
+                          <div>
+                            <span className="font-medium text-sm">{entry.name}</span>
+                            <p className="text-xs text-muted-foreground mt-0.5">{entry.description}</p>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
                           {entry.lengthMm && (
                             <Badge variant="outline" className="text-xs">{entry.lengthMm}mm</Badge>
                           )}
                           <span className="text-sm font-semibold">
-                            {entry.price === 0 ? 'Free' : `$${entry.price}`}
+                            {entry.price === 0 ? 'Free' : `€${entry.price}`}
                           </span>
                         </div>
                       </div>
@@ -126,7 +142,7 @@ export default function HandlesPanel({
                         onClick={() => setColor(c)}
                         data-testid={`handle-color-swatch-${c}`}
                         title={c.charAt(0).toUpperCase() + c.slice(1)}
-                        className={`w-8 h-8 rounded-full transition-all ${COLOR_SWATCH[c]} ${
+                        className={`w-8 h-8 rounded-full transition-all ${colorSwatch(c)} ${
                           safeColor === c
                             ? 'ring-2 ring-offset-2 ring-primary'
                             : 'hover:ring-2 hover:ring-offset-1 hover:ring-muted-foreground'
@@ -141,7 +157,7 @@ export default function HandlesPanel({
               <div className="flex justify-between items-center pt-4 border-t">
                 <span className="font-semibold">Price:</span>
                 <span className="text-lg font-bold" data-testid="text-handle-price">
-                  {catalogEntry.price === 0 ? 'Free' : `$${catalogEntry.price}`}
+                  {catalogEntry?.price === 0 ? 'Free' : `€${catalogEntry?.price ?? 0}`}
                 </span>
               </div>
 
@@ -157,22 +173,22 @@ export default function HandlesPanel({
         </CardContent>
       </Card>
 
-      {handles.length > 0 && (
+      {doorHandles.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Current Handles ({handles.length})</CardTitle>
+            <CardTitle>Current Handles ({doorHandles.length})</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {handles.map((handle, idx) => (
+            {doorHandles.map((handle, idx) => (
               <div
                 key={handle.id}
                 className="flex items-center justify-between p-3 border rounded-lg hover-elevate"
                 data-testid={`handle-item-${idx}`}
               >
                 <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{HANDLE_CATALOG[handle.type]?.name ?? handle.type}</Badge>
+                  <Badge variant="secondary">{handles.find(h => h.id === handle.type)?.name ?? handle.type}</Badge>
                   {handle.color && (
-                    <div className={`w-4 h-4 rounded-full ${COLOR_SWATCH[handle.color]}`} />
+                    <div className={`w-4 h-4 rounded-full ${colorSwatch(handle.color)}`} />
                   )}
                   <span className="text-sm capitalize">{handle.color}</span>
                 </div>

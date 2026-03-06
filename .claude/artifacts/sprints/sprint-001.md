@@ -1,6 +1,6 @@
 # Sprint Brief 001: Configurator Correctness & Guardrails
 Date: 2026-02-26
-Status: READY
+Status: COMPLETE
 Source Investigation: investigation-2026-02-26-pax-gap-analysis.md
 Source Discovery: none
 
@@ -82,23 +82,25 @@ Fix the four data-integrity bugs in `PaxConfigurator.tsx` that allow invalid bui
 ## Task Breakdown
 
 ### Story 1 — Corner frame X recalculation
-- [ ] In `handleRemoveFrame` (PaxConfigurator.tsx:89–92), replace `newX += f.width` with `newX += getFrameWidth(f)` (import `getFrameWidth` from Scene3D or inline the same logic using `CORNER_FRAME_WIDTH`)
-- [ ] In `handleReorderFrames` (PaxConfigurator.tsx:113–116), apply the same fix
-- [ ] Verify `getFrameWidth` is either exported from `Scene3D.tsx` or the equivalent logic (`frame.type === 'regular' ? frame.width : CORNER_FRAME_WIDTH`) is inlined — do NOT duplicate non-trivially
+- [x] In `handleRemoveFrame` (PaxConfigurator.tsx:89–92), replace `newX += f.width` with `newX += getFrameWidth(f)` (import `getFrameWidth` from Scene3D or inline the same logic using `CORNER_FRAME_WIDTH`)
+- [x] In `handleReorderFrames` (PaxConfigurator.tsx:113–116), apply the same fix
+- [x] Verify `getFrameWidth` is either exported from `Scene3D.tsx` or the equivalent logic (`frame.type === 'regular' ? frame.width : CORNER_FRAME_WIDTH`) is inlined — do NOT duplicate non-trivially
+> **Note:** Already done in a prior commit. Verified in code review.
 
 ### Story 2 — Duplicate-door guard
-- [ ] In `handleAddDoor` (PaxConfigurator.tsx:126), add guard: `if (buildState.doors.some(d => d.frameId === door.frameId)) return;`
-- [ ] In `DoorsPanel.tsx`, disable the "Add Door" button / show "Edit" when `doors.some(d => d.frameId === selectedFrameId)`
+- [x] In `handleAddDoors` (PaxConfigurator.tsx), added guard: filters `newDoors` to exclude any frameId already in `buildState.doors`
+- [x] In `DoorsPanel.tsx`, frame already has UI guard: shows "This frame already has doors. Remove them below to reconfigure." — Add form hidden when `alreadyHasDoors`
 
 ### Story 3 — Interior collision detection
-- [ ] Add helper `hasInteriorCollision(interiors, frameId, newY, newKind)` in `shared/buildState.ts` — checks if any existing item in the same frame occupies the vertical range of the new item
-- [ ] Add collision height map: `{ shelf: 1.8, drawer: 30, rail: 0, basket: 20, 'shoe-shelf': 1.8, 'pull-out-tray': 4 }` (cm) as a constant
-- [ ] In `handleAddInterior` (PaxConfigurator.tsx:163), call the helper and return early + show toast/alert if collision detected
+- [x] Added `INTERIOR_ITEM_HEIGHTS` constant to `shared/buildState.ts`
+- [x] Added `hasInteriorCollision(interiors, frameId, newY, newKind)` exported from `shared/buildState.ts`
+- [x] `InteriorsPanel.tsx` calls `hasInteriorCollision` before `onAddInterior`; shows inline error with `AlertCircle` on collision
+- [x] Error clears automatically when user changes type or position slider
 - [ ] Write Vitest tests for the helper (`/test` after implementation)
 
 ### Story 4 — Type assertion cleanup
-- [ ] In `handleUpdateGlobalDimensions` (PaxConfigurator.tsx:53–54), change `newHeight as any` → explicit cast `newHeight as Height` and `newDepth as any` → `newDepth as Depth`
-- [ ] Import `Height` and `Depth` types if not already imported in the file header
+- [x] In `handleUpdateGlobalDimensions`, changed `newHeight as any` → `newHeight as Height` and `newDepth as any` → `newDepth as Depth` (including in `updatedFrames` map)
+- [x] Imported `Height` and `Depth` types in `PaxConfigurator.tsx`
 
 ---
 

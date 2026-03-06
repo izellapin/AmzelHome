@@ -1,10 +1,40 @@
 import express, { type Request, Response, NextFunction } from "express";
+import path from "path";
+import session from "express-session";
+import passport from "passport";
+import { Strategy as LocalStrategy } from "passport-local";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { storage } from "./storage";
+import type { User } from "@shared/schema";
 
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
+
+// Session + Passport
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'amzelhome-dev-secret',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false, httpOnly: true, maxAge: 24 * 60 * 60 * 1000 },
+}));
+
+app.use(passport.initialize());
+app.use(passport.session());
+
+passport.use(new LocalStrategy(async (username, password, done) => {
+  const user = await storage.getUserByUsername(username);
+  if (!user || user.password !== password) return done(null, false);
+  return done(null, user);
+}));
+
+passport.serializeUser((user, done) => done(null, (user as User).id));
+passport.deserializeUser(async (id: string, done) => {
+  const user = await storage.getUser(id);
+  done(null, user ?? false);
+});
 
 app.use((req, res, next) => {
   const start = Date.now();

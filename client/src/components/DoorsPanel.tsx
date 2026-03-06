@@ -7,7 +7,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
 import type { Frame, Door, RegularFrame, CornerFrame } from "@shared/schema";
-import { getDoorPrice } from "@shared/pricing";
+import { getDoorPrice, getColorModifier } from "@shared/pricing";
+import { useCatalog } from "@/lib/catalogContext";
 
 interface DoorsPanelProps {
   frames: Frame[];
@@ -17,11 +18,14 @@ interface DoorsPanelProps {
 }
 
 export default function DoorsPanel({ frames, doors, onAddDoors, onRemoveDoor }: DoorsPanelProps) {
+  const { colors: catalogColors } = useCatalog();
+  const doorColors = catalogColors.filter(c => c.appliesTo.includes('doors'));
+
   const [selectedFrameId, setSelectedFrameId] = useState<string>("");
-  const [hinge50, setHinge50] = useState<'left' | 'right'>('left');
+  const [hinge50, setHinge50] = useState<'left' | 'right'>('right');
   const [largeOn75, setLargeOn75] = useState<'left' | 'right'>('left');
   const [style, setStyle] = useState<'plain' | 'mirror' | 'glass' | 'frosted-glass' | 'wood-effect'>('plain');
-  const [color, setColor] = useState<'white' | 'beige' | 'gray' | 'black' | 'dark-gray'>('white');
+  const [color, setColor] = useState<string>('white');
 
   const framesWithDoors = new Set(doors.map(d => d.frameId));
   const selectedFrame = frames.find(f => f.id === selectedFrameId);
@@ -58,7 +62,8 @@ export default function DoorsPanel({ frames, doors, onAddDoors, onRemoveDoor }: 
   };
 
   const doorSpec = buildDoorSpec();
-  const totalPrice = doorSpec.reduce((sum, d) => sum + getDoorPrice({ ...d, id: '' }), 0);
+  const colorMod = getColorModifier(color, catalogColors, 'doors');
+  const totalPrice = doorSpec.reduce((sum, d) => sum + getDoorPrice({ ...d, id: '' }) + colorMod, 0);
 
   const getFrameLabel = (frame: Frame) => {
     if (frame.type === 'corner') {
@@ -183,14 +188,23 @@ export default function DoorsPanel({ frames, doors, onAddDoors, onRemoveDoor }: 
                     <Label>Color</Label>
                     <RadioGroup
                       value={color}
-                      onValueChange={(v) => setColor(v as typeof color)}
+                      onValueChange={setColor}
                       className="grid grid-cols-2 gap-x-4 gap-y-2"
                     >
-                      {(['white', 'beige', 'gray', 'black', 'dark-gray'] as const).map(c => (
-                        <div key={c} className="flex items-center space-x-2">
-                          <RadioGroupItem value={c} id={`door-color-${c}`} data-testid={`radio-door-color-${c}`} />
-                          <Label htmlFor={`door-color-${c}`} className="capitalize">
-                            {c.replace('-', ' ')}
+                      {doorColors.map(c => (
+                        <div key={c.id} className="flex items-center space-x-2">
+                          <RadioGroupItem value={c.id} id={`door-color-${c.id}`} data-testid={`radio-door-color-${c.id}`} />
+                          <Label htmlFor={`door-color-${c.id}`} className="flex items-center gap-1.5">
+                            <span
+                              className="inline-block w-3.5 h-3.5 rounded-full border border-border shrink-0"
+                              style={{ background: c.hex }}
+                            />
+                            {c.name}
+                            {c.priceModifier !== 0 && (
+                              <span className="text-xs text-muted-foreground">
+                                {c.priceModifier > 0 ? `+€${c.priceModifier}` : `-€${Math.abs(c.priceModifier)}`}
+                              </span>
+                            )}
                           </Label>
                         </div>
                       ))}

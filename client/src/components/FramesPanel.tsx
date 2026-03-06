@@ -8,8 +8,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Trash2, Info, GripVertical, Lock } from "lucide-react";
 import type { Frame, RegularFrame, CornerFrame, Width, Height, Depth } from "@shared/schema";
 import { FRAME_PRICES, CORNER_FRAME_PRICES } from "@shared/pricing";
-import { CORNER_FRAME_WIDTH } from "@shared/schema";
+import { getCornerFrameWidth } from "@shared/schema";
 import { canPlaceCornerFrame } from "@shared/buildState";
+import { useCatalog } from "@/lib/catalogContext";
 
 interface FramesPanelProps {
   frames: Frame[];
@@ -22,6 +23,9 @@ interface FramesPanelProps {
   onReorderFrames: (frameIds: string[]) => void;
   onMoveFrameWall?: (frameId: string, targetWall: 'front' | 'left-side' | 'right-side') => void;
   onUpdateGlobalDimensions: (height?: number, depth?: number) => void;
+  onApplyColorToAll?: (color: string) => void;
+  /** Room width limit in cm — when provided, add buttons are blocked when the front wall would overflow */
+  roomWidth?: number;
 }
 
 export default function FramesPanel({
@@ -35,10 +39,16 @@ export default function FramesPanel({
   onReorderFrames,
   onMoveFrameWall,
   onUpdateGlobalDimensions,
+  onApplyColorToAll,
+  roomWidth,
 }: FramesPanelProps) {
+  const { colors: catalogColors } = useCatalog();
+  const frameColors = catalogColors.filter(c => c.appliesTo.includes('frames'));
+
   const [regularWidth, setRegularWidth] = useState<Width>(100);
   const [cornerOrientation, setCornerOrientation] = useState<'left' | 'right'>('left');
-  const [color, setColor] = useState<'white' | 'beige' | 'gray' | 'dark-gray'>('white');
+  const [color, setColor] = useState<string>('white');
+  const [showFrameOptions, setShowFrameOptions] = useState(false);
 
   const [targetWall, setTargetWall] = useState<'front' | 'left-side' | 'right-side'>('front');
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -132,11 +142,27 @@ export default function FramesPanel({
 
   const handleListDragEnd = () => { clearDrag(); };
 
-  const regularPrice = FRAME_PRICES[regularWidth][globalHeight][globalDepth];
-  const cornerPrice = CORNER_FRAME_PRICES[globalHeight][globalDepth];
+  const colorModifier = frameColors.find(c => c.id === color)?.priceModifier ?? 0;
+  const regularPrice = FRAME_PRICES[regularWidth][globalHeight][globalDepth] + colorModifier;
+  const cornerPrice = CORNER_FRAME_PRICES[globalHeight][globalDepth] + colorModifier;
 
   const canAddLeftCorner = canPlaceCornerFrame(frames, 'left');
   const canAddRightCorner = canPlaceCornerFrame(frames, 'right');
+
+  // Front-wall occupied width: sum of all frames NOT on left/right side walls.
+  // Corner frames contribute 53 + depth cm on the front wall.
+  const frontWallWidth = frames
+    .filter(f => f.wall !== 'left-side' && f.wall !== 'right-side')
+    .reduce((sum, f) => sum + (f.type === 'regular' ? (f as RegularFrame).width : getCornerFrameWidth(f.depth)), 0);
+
+  const hasRoomLimit = roomWidth != null && roomWidth > 0;
+  const remainingSpace = hasRoomLimit ? Math.max(0, roomWidth! - frontWallWidth) : Infinity;
+
+  // Only enforce limit for frames that go on the front wall
+  const isAddingToFront = effectiveTargetWall === 'front';
+  const canAddRegularBySpace = !isAddingToFront || !hasRoomLimit || regularWidth <= remainingSpace;
+  const canAddCornerBySpace = !hasRoomLimit || getCornerFrameWidth(globalDepth) <= remainingSpace;
+  const canAddCornerFrame = canPlaceCornerFrame(frames, cornerOrientation) && canAddCornerBySpace;
 
   const handleAddRegularFrame = () => {
     const wall = effectiveTargetWall !== 'front' ? effectiveTargetWall : undefined;
@@ -172,7 +198,7 @@ export default function FramesPanel({
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Global Dimensions</CardTitle>
+          <CardTitle>Add Frames</CardTitle>
           <p className="text-sm text-muted-foreground">
             Height and depth apply to all frames
           </p>
@@ -185,216 +211,231 @@ export default function FramesPanel({
             </div>
           )}
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label>Height (all frames)</Label>
-            <RadioGroup 
-              value={globalHeight.toString()} 
-              onValueChange={(v) => onUpdateGlobalDimensions(Number(v), undefined)}
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="201" id="global-height-201" data-testid="radio-global-height-201" />
-                <Label htmlFor="global-height-201">201 cm (79 1/8")</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="236" id="global-height-236" data-testid="radio-global-height-236" />
-                <Label htmlFor="global-height-236">236 cm (92 7/8")</Label>
-              </div>
-            </RadioGroup>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Depth (all frames)</Label>
-            <RadioGroup 
-              value={globalDepth.toString()} 
-              onValueChange={(v) => onUpdateGlobalDimensions(undefined, Number(v))}
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="35" id="global-depth-35" data-testid="radio-global-depth-35" />
-                <Label htmlFor="global-depth-35">35 cm (13 3/4")</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="58" id="global-depth-58" data-testid="radio-global-depth-58" />
-                <Label htmlFor="global-depth-58">58 cm (22 7/8")</Label>
-              </div>
-            </RadioGroup>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Add Frames</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Choose frame type and color
-          </p>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue="regular">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="regular" data-testid="tab-regular-frame">Regular</TabsTrigger>
-              <TabsTrigger value="corner" data-testid="tab-corner-frame">Corner</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="regular" className="space-y-4 mt-4">
+        <CardContent className="space-y-5">
+          {!showFrameOptions ? (
+            <>
+              {/* Phase 1: Height, Depth, Color */}
               <div className="space-y-2">
-                <Label>Width</Label>
-                <RadioGroup 
-                  value={regularWidth.toString()} 
-                  onValueChange={(v) => setRegularWidth(Number(v) as Width)}
+                <Label>Height</Label>
+                <RadioGroup
+                  value={globalHeight.toString()}
+                  onValueChange={(v) => onUpdateGlobalDimensions(Number(v), undefined)}
                 >
                   <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="50" id="regular-width-50" data-testid="radio-regular-width-50" />
-                    <Label htmlFor="regular-width-50">50 cm (19 5/8")</Label>
+                    <RadioGroupItem value="201" id="global-height-201" data-testid="radio-global-height-201" />
+                    <Label htmlFor="global-height-201">201 cm (79 1/8")</Label>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="75" id="regular-width-75" data-testid="radio-regular-width-75" />
-                    <Label htmlFor="regular-width-75">75 cm (29 1/2")</Label>
+                    <RadioGroupItem value="236" id="global-height-236" data-testid="radio-global-height-236" />
+                    <Label htmlFor="global-height-236">236 cm (92 7/8")</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Depth</Label>
+                <RadioGroup
+                  value={globalDepth.toString()}
+                  onValueChange={(v) => onUpdateGlobalDimensions(undefined, Number(v))}
+                >
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="35" id="global-depth-35" data-testid="radio-global-depth-35" />
+                    <Label htmlFor="global-depth-35">35 cm (13 3/4")</Label>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="100" id="regular-width-100" data-testid="radio-regular-width-100" />
-                    <Label htmlFor="regular-width-100">100 cm (39 3/8")</Label>
+                    <RadioGroupItem value="58" id="global-depth-58" data-testid="radio-global-depth-58" />
+                    <Label htmlFor="global-depth-58">58 cm (22 7/8")</Label>
                   </div>
                 </RadioGroup>
               </div>
 
               <div className="space-y-2">
                 <Label>Color</Label>
-                <RadioGroup value={color} onValueChange={(v) => setColor(v as 'white' | 'beige' | 'gray' | 'dark-gray')}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="white" id="color-white" data-testid="radio-color-white" />
-                    <Label htmlFor="color-white">White</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="beige" id="color-beige" data-testid="radio-color-beige" />
-                    <Label htmlFor="color-beige">Beige</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="gray" id="color-gray" data-testid="radio-color-gray" />
-                    <Label htmlFor="color-gray">Gray</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="dark-gray" id="color-dark-gray" data-testid="radio-color-dark-gray" />
-                    <Label htmlFor="color-dark-gray">Dark Gray</Label>
-                  </div>
+                <RadioGroup value={color} onValueChange={setColor}>
+                  {frameColors.map(c => (
+                    <div key={c.id} className="flex items-center space-x-2">
+                      <RadioGroupItem value={c.id} id={`color-${c.id}`} data-testid={`radio-color-${c.id}`} />
+                      <Label htmlFor={`color-${c.id}`} className="flex items-center gap-2">
+                        <span
+                          className="inline-block w-4 h-4 rounded-full border border-border"
+                          style={{ background: c.hex }}
+                        />
+                        {c.name}
+                        {c.priceModifier !== 0 && (
+                          <span className="text-xs text-muted-foreground">
+                            {c.priceModifier > 0 ? `+€${c.priceModifier}` : `-€${Math.abs(c.priceModifier)}`}
+                          </span>
+                        )}
+                      </Label>
+                    </div>
+                  ))}
                 </RadioGroup>
               </div>
 
-              {(hasLeftCorner || hasRightCorner) && (
-                <div className="space-y-2">
-                  <Label>Target Wall</Label>
-                  <RadioGroup value={effectiveTargetWall} onValueChange={(v) => setTargetWall(v as typeof targetWall)}>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="front" id="wall-front" />
-                      <Label htmlFor="wall-front">Front wall</Label>
-                    </div>
-                    {hasLeftCorner && (
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="left-side" id="wall-left-side" />
-                        <Label htmlFor="wall-left-side">Left side wall</Label>
-                      </div>
-                    )}
-                    {hasRightCorner && (
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="right-side" id="wall-right-side" />
-                        <Label htmlFor="wall-right-side">Right side wall</Label>
-                      </div>
-                    )}
-                  </RadioGroup>
-                </div>
+              {frames.length > 0 && onApplyColorToAll && (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => onApplyColorToAll(color)}
+                  data-testid="button-apply-color-to-all"
+                >
+                  Apply color to all frames
+                </Button>
               )}
 
-              <div className="p-3 bg-muted/50 rounded-md space-y-1">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Dimensions:</span>
-                  <span className="font-mono">{regularWidth}×{globalHeight}×{globalDepth}cm</span>
-                </div>
-                <div className="flex justify-between items-center pt-2 border-t border-border/50">
-                  <span className="font-semibold">Price:</span>
-                  <span className="text-lg font-bold" data-testid="text-regular-price">${regularPrice}</span>
-                </div>
+              <Button className="w-full" onClick={() => setShowFrameOptions(true)}>
+                Select Frame Width
+              </Button>
+            </>
+          ) : (
+            <>
+              {/* Summary of chosen settings + change link */}
+              <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md text-sm">
+                <span className="text-muted-foreground font-mono">
+                  H{globalHeight} · D{globalDepth} · <span className="capitalize">{color}</span>
+                </span>
+                <button
+                  onClick={() => setShowFrameOptions(false)}
+                  className="text-xs text-primary underline underline-offset-2"
+                >
+                  Change
+                </button>
               </div>
 
-              <Button
-                onClick={handleAddRegularFrame}
-                className="w-full"
-                data-testid="button-add-regular-frame"
+          {hasRoomLimit && (
+            <div className="flex items-center justify-between text-xs px-1 -mt-1">
+              <span className="text-muted-foreground">Front wall remaining:</span>
+              <span
+                className={remainingSpace <= 0 ? 'text-destructive font-semibold' : 'font-mono text-muted-foreground'}
+                data-testid="text-remaining-space"
               >
-                Add {effectiveTargetWall === 'left-side' ? 'Left Side' : effectiveTargetWall === 'right-side' ? 'Right Side' : 'Regular'} Frame
-              </Button>
-            </TabsContent>
+                {remainingSpace <= 0 ? 'Full' : `${remainingSpace} cm`}
+              </span>
+            </div>
+          )}
 
-            <TabsContent value="corner" className="space-y-4 mt-4">
-              <div className="p-3 bg-muted/50 rounded-md mb-4">
-                <div className="flex items-start gap-2">
+          <div className="border-t pt-4">
+            <Tabs defaultValue="regular">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="regular" data-testid="tab-regular-frame">Regular</TabsTrigger>
+                <TabsTrigger value="corner" data-testid="tab-corner-frame">Corner</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="regular" className="space-y-4 mt-4">
+                <div className="space-y-2">
+                  <Label>Width</Label>
+                  <RadioGroup
+                    value={regularWidth.toString()}
+                    onValueChange={(v) => setRegularWidth(Number(v) as Width)}
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="50" id="regular-width-50" data-testid="radio-regular-width-50" />
+                      <Label htmlFor="regular-width-50">50 cm (19 5/8")</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="75" id="regular-width-75" data-testid="radio-regular-width-75" />
+                      <Label htmlFor="regular-width-75">75 cm (29 1/2")</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="100" id="regular-width-100" data-testid="radio-regular-width-100" />
+                      <Label htmlFor="regular-width-100">100 cm (39 3/8")</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+
+                {(hasLeftCorner || hasRightCorner) && (
+                  <div className="space-y-2">
+                    <Label>Target Wall</Label>
+                    <RadioGroup value={effectiveTargetWall} onValueChange={(v) => setTargetWall(v as typeof targetWall)}>
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="front" id="wall-front" />
+                        <Label htmlFor="wall-front">Front wall</Label>
+                      </div>
+                      {hasLeftCorner && (
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="left-side" id="wall-left-side" />
+                          <Label htmlFor="wall-left-side">Left side wall</Label>
+                        </div>
+                      )}
+                      {hasRightCorner && (
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="right-side" id="wall-right-side" />
+                          <Label htmlFor="wall-right-side">Right side wall</Label>
+                        </div>
+                      )}
+                    </RadioGroup>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md text-sm">
+                  <span className="font-mono text-muted-foreground">{regularWidth}×{globalHeight}×{globalDepth}cm</span>
+                  <span className="font-bold" data-testid="text-regular-price">${regularPrice}</span>
+                </div>
+
+                <Button
+                  onClick={handleAddRegularFrame}
+                  className="w-full"
+                  disabled={!canAddRegularBySpace}
+                  data-testid="button-add-regular-frame"
+                >
+                  Add {effectiveTargetWall === 'left-side' ? 'Left Side' : effectiveTargetWall === 'right-side' ? 'Right Side' : 'Regular'} Frame
+                </Button>
+                {hasRoomLimit && isAddingToFront && !canAddRegularBySpace && (
+                  <p className="text-xs text-destructive text-center" data-testid="text-regular-no-space">
+                    Not enough space — only {remainingSpace} cm remaining
+                  </p>
+                )}
+              </TabsContent>
+
+              <TabsContent value="corner" className="space-y-4 mt-4">
+                <div className="flex items-start gap-2 p-3 bg-muted/50 rounded-md">
                   <Info className="h-4 w-4 mt-0.5 text-muted-foreground flex-shrink-0" />
                   <p className="text-xs text-muted-foreground">
-                    Corner frames have a standard width of {CORNER_FRAME_WIDTH}cm (39 3/8")
+                    Corner frames have a standard width of {getCornerFrameWidth(globalDepth)} cm ({53} cm face + {globalDepth} cm depth)
                   </p>
                 </div>
-              </div>
 
-              <div className="space-y-2">
-                <Label>Orientation</Label>
-                <RadioGroup value={cornerOrientation} onValueChange={(v) => setCornerOrientation(v as 'left' | 'right')}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="left" id="orient-left" disabled={!canAddLeftCorner} data-testid="radio-orient-left" />
-                    <Label htmlFor="orient-left" className={!canAddLeftCorner ? 'text-muted-foreground' : ''}>
-                      Left {!canAddLeftCorner && '(already placed)'}
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="right" id="orient-right" disabled={!canAddRightCorner} data-testid="radio-orient-right" />
-                    <Label htmlFor="orient-right" className={!canAddRightCorner ? 'text-muted-foreground' : ''}>
-                      Right {!canAddRightCorner && '(already placed)'}
-                    </Label>
-                  </div>
-                </RadioGroup>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Color</Label>
-                <RadioGroup value={color} onValueChange={(v) => setColor(v as 'white' | 'beige' | 'gray' | 'dark-gray')}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="white" id="corner-color-white" data-testid="radio-corner-color-white" />
-                    <Label htmlFor="corner-color-white">White</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="beige" id="corner-color-beige" data-testid="radio-corner-color-beige" />
-                    <Label htmlFor="corner-color-beige">Beige</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="gray" id="corner-color-gray" data-testid="radio-corner-color-gray" />
-                    <Label htmlFor="corner-color-gray">Gray</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="dark-gray" id="corner-color-dark-gray" data-testid="radio-corner-color-dark-gray" />
-                    <Label htmlFor="corner-color-dark-gray">Dark Gray</Label>
-                  </div>
-                </RadioGroup>
-              </div>
-
-              <div className="p-3 bg-muted/50 rounded-md space-y-1">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Dimensions:</span>
-                  <span className="font-mono">{CORNER_FRAME_WIDTH}×{globalHeight}×{globalDepth}cm</span>
+                <div className="space-y-2">
+                  <Label>Orientation</Label>
+                  <RadioGroup value={cornerOrientation} onValueChange={(v) => setCornerOrientation(v as 'left' | 'right')}>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="left" id="orient-left" disabled={!canAddLeftCorner} data-testid="radio-orient-left" />
+                      <Label htmlFor="orient-left" className={!canAddLeftCorner ? 'text-muted-foreground' : ''}>
+                        Left {!canAddLeftCorner && '(already placed)'}
+                      </Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="right" id="orient-right" disabled={!canAddRightCorner} data-testid="radio-orient-right" />
+                      <Label htmlFor="orient-right" className={!canAddRightCorner ? 'text-muted-foreground' : ''}>
+                        Right {!canAddRightCorner && '(already placed)'}
+                      </Label>
+                    </div>
+                  </RadioGroup>
                 </div>
-                <div className="flex justify-between items-center pt-2 border-t border-border/50">
-                  <span className="font-semibold">Price:</span>
-                  <span className="text-lg font-bold" data-testid="text-corner-price">${cornerPrice}</span>
-                </div>
-              </div>
 
-              <Button 
-                onClick={handleAddCornerFrame} 
-                className="w-full"
-                disabled={!canPlaceCornerFrame(frames, cornerOrientation)}
-                data-testid="button-add-corner-frame"
-              >
-                Add Corner Frame
-              </Button>
-            </TabsContent>
-          </Tabs>
+                <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md text-sm">
+                  <span className="font-mono text-muted-foreground">{getCornerFrameWidth(globalDepth)}×{globalHeight}×{globalDepth}cm</span>
+                  <span className="font-bold" data-testid="text-corner-price">${cornerPrice}</span>
+                </div>
+
+                <Button
+                  onClick={handleAddCornerFrame}
+                  className="w-full"
+                  disabled={!canAddCornerFrame}
+                  data-testid="button-add-corner-frame"
+                >
+                  Add Corner Frame
+                </Button>
+                {hasRoomLimit && !canAddCornerBySpace && (
+                  <p className="text-xs text-destructive text-center" data-testid="text-corner-no-space">
+                    Not enough space — only {remainingSpace} cm remaining
+                  </p>
+                )}
+              </TabsContent>
+            </Tabs>
+          </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
