@@ -1,6 +1,6 @@
 # Sprint Brief 009: Sliding Doors, Bug Fixes & Real Analytics
 Date: 2026-03-07
-Status: READY
+Status: COMPLETE
 Source Investigation: investigation-2026-03-07-v2-gaps.md
 Source Discovery: none
 
@@ -26,11 +26,11 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 **As a** configurator user, **I want** correct prices and accurate copy displayed, **so that** I trust the product and my browser console stays clean.
 
 **Acceptance Criteria:**
-- [ ] Given `DoorsPanel.tsx:216` currently renders `${totalPrice}`, when the fix is applied, then the door price displays as `€135.00` (euro symbol, two decimal places) not `$135`
-- [ ] Given `HowItWorks.tsx:9` currently reads "Select between wardrobe or KALLAX shelving configurator", when the fix is applied, then it reads "Design your PAX wardrobe — choose frames, doors, handles, and interior fittings" (or similar PAX-only copy)
-- [ ] Given `PaxConfigurator.tsx:396` currently calls `console.warn(...)` on layout overflow, when the fix is applied, then no message is logged to the browser console under normal use (the guard condition is retained — only the warn removed)
-- [ ] Given `CLAUDE.md` Production Deployment env var table currently omits `VITE_STRIPE_PUBLISHABLE_KEY`, when the fix is applied, then it appears in the table with description "Stripe publishable key (`pk_live_...`) — required for Stripe.js in the browser; payment form degrades to simulate mode if absent"
-- [ ] After all fixes, `tsc --noEmit` exits 0 and `npx vitest run` passes
+- [x]Given `DoorsPanel.tsx:216` currently renders `${totalPrice}`, when the fix is applied, then the door price displays as `€135.00` (euro symbol, two decimal places) not `$135`
+- [x]Given `HowItWorks.tsx:9` currently reads "Select between wardrobe or KALLAX shelving configurator", when the fix is applied, then it reads "Design your PAX wardrobe — choose frames, doors, handles, and interior fittings" (or similar PAX-only copy)
+- [x]Given `PaxConfigurator.tsx:396` currently calls `console.warn(...)` on layout overflow, when the fix is applied, then no message is logged to the browser console under normal use (the guard condition is retained — only the warn removed)
+- [x]Given `CLAUDE.md` Production Deployment env var table currently omits `VITE_STRIPE_PUBLISHABLE_KEY`, when the fix is applied, then it appears in the table with description "Stripe publishable key (`pk_live_...`) — required for Stripe.js in the browser; payment form degrades to simulate mode if absent"
+- [x]After all fixes, `tsc --noEmit` exits 0 and `npx vitest run` passes
 
 **Out of scope:** Changing door pricing logic, modifying Stripe payment flow, mobile layout.
 **Complexity:** S
@@ -42,11 +42,11 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 **As a** configurator user, **I want** to change the color of any individual frame after I've added it, **so that** I can mix frame colors without removing and re-adding frames.
 
 **Acceptance Criteria:**
-- [ ] Given a frame already in the list in `FramesPanel`, when I click a color swatch next to that frame row, then `frame.color` updates immediately and the 3D scene reflects the new color within one render frame
-- [ ] Given the "Apply color to all frames" bulk action already exists, when I use the per-frame picker, then only that one frame changes (bulk action is unaffected)
-- [ ] Given the frame list is rendered in `FramesPanel.tsx`, when the color picker is displayed, then it uses the same `catalogColors` filtered by `appliesTo.includes('frames')` as the add-frame form (no hardcoded colors)
-- [ ] The per-frame color picker is a compact inline swatch row (≤ 6 swatches visible, wrapping if needed), not a full dropdown, consistent with existing Radix `RadioGroup` pattern
-- [ ] After the change, `tsc --noEmit` exits 0
+- [x]Given a frame already in the list in `FramesPanel`, when I click a color swatch next to that frame row, then `frame.color` updates immediately and the 3D scene reflects the new color within one render frame
+- [x]Given the "Apply color to all frames" bulk action already exists, when I use the per-frame picker, then only that one frame changes (bulk action is unaffected)
+- [x]Given the frame list is rendered in `FramesPanel.tsx`, when the color picker is displayed, then it uses the same `catalogColors` filtered by `appliesTo.includes('frames')` as the add-frame form (no hardcoded colors)
+- [x]The per-frame color picker is a compact inline swatch row (≤ 6 swatches visible, wrapping if needed), not a full dropdown, consistent with existing Radix `RadioGroup` pattern
+- [x]After the change, `tsc --noEmit` exits 0
 
 **Out of scope:** Per-door inline color change, per-handle inline color change, mobile layout.
 **Complexity:** S
@@ -58,11 +58,11 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 **As a** configurator user, **I want** to add a pair of sliding doors that spans multiple consecutive frames, **so that** my wardrobe can use the same sliding door system as the real IKEA PAX.
 
 **Acceptance Criteria:**
-- [ ] Given `shared/schema.ts` already has `DoorType = 'hinged' | 'sliding'`, when a sliding door is created, then `door.type === 'sliding'`, `door.frameId` holds the **first** frame id in the span, and a new field `door.spanFrameIds: string[]` contains all covered frame ids in order
-- [ ] Given `shared/pricing.ts`, when a sliding door price is calculated, then `SLIDING_DOOR_PRICES` is keyed by total span width (e.g. 100 | 150 | 200 | 250 | 300 cm) and returns a base EUR price; color modifier is applied on top exactly as for hinged doors
-- [ ] Given `shared/buildState.ts`, when `canAddSlidingDoor(state, spanFrameIds)` is called, then it returns false if: any frame in the span already has a door, the span includes a corner frame, the span is not a contiguous sequence of front-wall regular frames, or the total span width is not one of the supported sizes (100 | 150 | 200 | 250 | 300 cm)
-- [ ] Given `removeFrameCascade`, when a frame in a sliding door's `spanFrameIds` is removed, then the entire sliding door (and any handle on it) is also removed — cascade must cover `spanFrameIds`, not just `frameId`
-- [ ] After schema/pricing/buildState changes, `tsc --noEmit` exits 0 and `npx vitest run` passes (new tests for `canAddSlidingDoor` added to `shared/buildState.test.ts`)
+- [x]Given `shared/schema.ts` already has `DoorType = 'hinged' | 'sliding'`, when a sliding door is created, then `door.type === 'sliding'`, `door.frameId` holds the **first** frame id in the span, and a new field `door.spanFrameIds: string[]` contains all covered frame ids in order
+- [x]Given `shared/pricing.ts`, when a sliding door price is calculated, then `SLIDING_DOOR_PRICES` is keyed by total span width (e.g. 100 | 150 | 200 | 250 | 300 cm) and returns a base EUR price; color modifier is applied on top exactly as for hinged doors
+- [x]Given `shared/buildState.ts`, when `canAddSlidingDoor(state, spanFrameIds)` is called, then it returns false if: any frame in the span already has a door, the span includes a corner frame, the span is not a contiguous sequence of front-wall regular frames, or the total span width is not one of the supported sizes (100 | 150 | 200 | 250 | 300 cm)
+- [x]Given `removeFrameCascade`, when a frame in a sliding door's `spanFrameIds` is removed, then the entire sliding door (and any handle on it) is also removed — cascade must cover `spanFrameIds`, not just `frameId`
+- [x]After schema/pricing/buildState changes, `tsc --noEmit` exits 0 and `npx vitest run` passes (new tests for `canAddSlidingDoor` added to `shared/buildState.test.ts`)
 
 **Out of scope:** Sliding doors on corner frames, sliding doors on side-wall frames, 3D rendering (covered in Story 4), UI panel (covered in Story 5).
 **Complexity:** M
@@ -74,11 +74,11 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 **As a** configurator user, **I want** sliding doors to appear correctly in the 3D preview, **so that** I can visualise the finished wardrobe before ordering.
 
 **Acceptance Criteria:**
-- [ ] Given a sliding door spanning N frames, when rendered in `Scene3D.tsx`, then two door panels are shown: each panel is ~50% of the total span width, overlapping at the center by ~10 cm, at the same Z position as hinged door panels
-- [ ] Given the existing hinged door rendering path uses `door.type` to select geometry, when `door.type === 'sliding'`, then a separate branch renders the two-panel sliding geometry (no regression to hinged path)
-- [ ] Given door style options (plain/mirror/glass/frosted-glass/wood-effect), when a sliding door uses any style, then the material/color is applied identically to how hinged doors apply it
-- [ ] Given a frame is removed that was part of a sliding door span, when the cascade runs, then no orphaned sliding door geometry remains in the scene on the next render
-- [ ] After changes, `/scene-audit` returns 0 🔴 Critical findings (no geometry leaks, all geometries disposed)
+- [x]Given a sliding door spanning N frames, when rendered in `Scene3D.tsx`, then two door panels are shown: each panel is ~50% of the total span width, overlapping at the center by ~10 cm, at the same Z position as hinged door panels
+- [x]Given the existing hinged door rendering path uses `door.type` to select geometry, when `door.type === 'sliding'`, then a separate branch renders the two-panel sliding geometry (no regression to hinged path)
+- [x]Given door style options (plain/mirror/glass/frosted-glass/wood-effect), when a sliding door uses any style, then the material/color is applied identically to how hinged doors apply it
+- [x]Given a frame is removed that was part of a sliding door span, when the cascade runs, then no orphaned sliding door geometry remains in the scene on the next render
+- [x]After changes, `/scene-audit` returns 0 🔴 Critical findings (no geometry leaks, all geometries disposed)
 
 **Out of scope:** Animated sliding motion, handle rendering on sliding doors (handles are not used on PAX sliding doors in real life — no handle slot on type=sliding).
 **Complexity:** M
@@ -90,13 +90,13 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 **As a** configurator user, **I want** a "Sliding Doors" tab in the Doors panel next to "Hinged Doors", **so that** I can choose between door types and configure a sliding pair across my selected frames.
 
 **Acceptance Criteria:**
-- [ ] Given the DoorsPanel, when rendered, then it has two tabs: "Hinged" (existing flow, unchanged) and "Sliding" (new flow)
-- [ ] Given the "Sliding" tab, when a user selects consecutive front-wall regular frames by checkbox, then the total span width is computed and displayed (e.g. "3 × 100 cm = 300 cm span")
-- [ ] Given an invalid selection (corner frame included, gap in span, unsupported total width, any frame already has a door), when the user attempts to add, then an inline error message explains why the selection is invalid and the "Add Sliding Doors" button is disabled
-- [ ] Given a valid span selection, when style and color are chosen and "Add Sliding Doors" is clicked, then `onAddDoors` is called with a single `Door` object where `type='sliding'`, `frameId` = first frame id, `spanFrameIds` = all selected frame ids
-- [ ] Given sliding doors already added, when shown in the "Current Doors" list, then each entry shows "Sliding pair · N cm span · [style] · [color]" with a remove button
-- [ ] Given the existing hinged door flow in the "Hinged" tab, when sliding tab is active, then hinged tab state is preserved (no regression)
-- [ ] After changes, `tsc --noEmit` exits 0
+- [x]Given the DoorsPanel, when rendered, then it has two tabs: "Hinged" (existing flow, unchanged) and "Sliding" (new flow)
+- [x]Given the "Sliding" tab, when a user selects consecutive front-wall regular frames by checkbox, then the total span width is computed and displayed (e.g. "3 × 100 cm = 300 cm span")
+- [x]Given an invalid selection (corner frame included, gap in span, unsupported total width, any frame already has a door), when the user attempts to add, then an inline error message explains why the selection is invalid and the "Add Sliding Doors" button is disabled
+- [x]Given a valid span selection, when style and color are chosen and "Add Sliding Doors" is clicked, then `onAddDoors` is called with a single `Door` object where `type='sliding'`, `frameId` = first frame id, `spanFrameIds` = all selected frame ids
+- [x]Given sliding doors already added, when shown in the "Current Doors" list, then each entry shows "Sliding pair · N cm span · [style] · [color]" with a remove button
+- [x]Given the existing hinged door flow in the "Hinged" tab, when sliding tab is active, then hinged tab state is preserved (no regression)
+- [x]After changes, `tsc --noEmit` exits 0
 
 **Out of scope:** Per-panel color (both panels share one color), animated previews in panel, mobile layout.
 **Complexity:** M
@@ -108,12 +108,12 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 **As an** admin user, **I want** the Analytics page to show real revenue and order data, **so that** I can make business decisions based on accurate numbers.
 
 **Acceptance Criteria:**
-- [ ] Given a new `GET /api/admin/analytics` route in `server/routes.ts` protected by `requireAdmin`, when called, then it returns `{ data: { monthly: [{ month, revenue, orders }], topConfigurations: [{ name, orders, revenue }] } }` derived from `storage.listOrders()`
-- [ ] Given `MemStorage`, when `listOrders()` is called, then the analytics endpoint groups orders by month (using `order.createdAt`) and sums `totalEur` to produce monthly revenue; top configurations are derived from `order.configurationId` (name = config name if set, else "Unnamed config")
-- [ ] Given `admin/Analytics.tsx`, when mounted, then it fetches `/api/admin/analytics` using `apiRequest` + React Query, showing a `<Skeleton>` while loading and an actionable error state if the fetch fails
-- [ ] Given no orders exist (MemStorage fresh start), when the analytics page loads, then it shows an empty-state message "No orders yet" rather than an error
-- [ ] Given the hardcoded `MONTHLY` and `TOP_CONFIGS` arrays in `admin/Analytics.tsx:4–19`, when the fix is applied, then those static arrays are deleted and the UI is driven entirely by the API response
-- [ ] After changes, `tsc --noEmit` exits 0
+- [x]Given a new `GET /api/admin/analytics` route in `server/routes.ts` protected by `requireAdmin`, when called, then it returns `{ data: { monthly: [{ month, revenue, orders }], topConfigurations: [{ name, orders, revenue }] } }` derived from `storage.listOrders()`
+- [x]Given `MemStorage`, when `listOrders()` is called, then the analytics endpoint groups orders by month (using `order.createdAt`) and sums `totalEur` to produce monthly revenue; top configurations are derived from `order.configurationId` (name = config name if set, else "Unnamed config")
+- [x]Given `admin/Analytics.tsx`, when mounted, then it fetches `/api/admin/analytics` using `apiRequest` + React Query, showing a `<Skeleton>` while loading and an actionable error state if the fetch fails
+- [x]Given no orders exist (MemStorage fresh start), when the analytics page loads, then it shows an empty-state message "No orders yet" rather than an error
+- [x]Given the hardcoded `MONTHLY` and `TOP_CONFIGS` arrays in `admin/Analytics.tsx:4–19`, when the fix is applied, then those static arrays are deleted and the UI is driven entirely by the API response
+- [x]After changes, `tsc --noEmit` exits 0
 
 **Out of scope:** Date-range filtering, CSV export, revenue forecasting, PostgreSQL-specific aggregation queries.
 **Complexity:** M
@@ -124,53 +124,53 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 ## Task Breakdown
 
 ### Story 1 — Bug fixes
-- [ ] `client/src/components/DoorsPanel.tsx:216` — change `${totalPrice}` to `€{totalPrice.toFixed(2)}`
-- [ ] `client/src/components/HowItWorks.tsx:9` — replace KALLAX description with PAX-only copy
-- [ ] `client/src/components/PaxConfigurator.tsx:396` — remove `console.warn(...)` line (keep the if-block guard logic if still useful, or remove entirely)
-- [ ] `CLAUDE.md` — add `VITE_STRIPE_PUBLISHABLE_KEY` row to Production Deployment table
-- [ ] Run `tsc --noEmit` + `npx vitest run` — verify 0 errors
+- [x]`client/src/components/DoorsPanel.tsx:216` — change `${totalPrice}` to `€{totalPrice.toFixed(2)}`
+- [x]`client/src/components/HowItWorks.tsx:9` — replace KALLAX description with PAX-only copy
+- [x]`client/src/components/PaxConfigurator.tsx:396` — remove `console.warn(...)` line (keep the if-block guard logic if still useful, or remove entirely)
+- [x]`CLAUDE.md` — add `VITE_STRIPE_PUBLISHABLE_KEY` row to Production Deployment table
+- [x]Run `tsc --noEmit` + `npx vitest run` — verify 0 errors
 
 ### Story 2 — Per-frame inline color picker
-- [ ] In `FramesPanel.tsx`, add a `onUpdateFrameColor?: (frameId: string, color: string) => void` prop
-- [ ] Render an inline swatch row for each frame card in the list; use `catalogColors.filter(c => c.appliesTo.includes('frames'))`
-- [ ] Wire `onUpdateFrameColor` to a new `handleUpdateFrameColor` in `PaxConfigurator.tsx` that sets `frame.color` for the matching frame id
-- [ ] Pass `onUpdateFrameColor` from `PaxConfigurator` → `FramesPanel`
-- [ ] Run `tsc --noEmit`
+- [x]In `FramesPanel.tsx`, add a `onUpdateFrameColor?: (frameId: string, color: string) => void` prop
+- [x]Render an inline swatch row for each frame card in the list; use `catalogColors.filter(c => c.appliesTo.includes('frames'))`
+- [x]Wire `onUpdateFrameColor` to a new `handleUpdateFrameColor` in `PaxConfigurator.tsx` that sets `frame.color` for the matching frame id
+- [x]Pass `onUpdateFrameColor` from `PaxConfigurator` → `FramesPanel`
+- [x]Run `tsc --noEmit`
 
 ### Story 3 — Sliding doors schema + pricing + buildState
-- [ ] `shared/schema.ts` — add `spanFrameIds?: string[]` to `Door` interface
-- [ ] `shared/pricing.ts` — add `SLIDING_DOOR_PRICES: Record<100|150|200|250|300, number>` with realistic EUR base prices
-- [ ] `shared/pricing.ts` — add `getSlidingDoorPrice(spanWidthCm: number): number` helper
-- [ ] `shared/buildState.ts` — add `canAddSlidingDoor(state: BuildState, spanFrameIds: string[]): { ok: boolean; reason?: string }` with all validation rules
-- [ ] `shared/buildState.ts` — update `removeFrameCascade` to also cascade-remove any door whose `spanFrameIds` includes the removed frameId
-- [ ] `shared/buildState.test.ts` — add tests for `canAddSlidingDoor` (valid span, corner frame rejected, gap rejected, unsupported width rejected, frame-with-existing-door rejected)
-- [ ] Run `tsc --noEmit` + `npx vitest run`
+- [x]`shared/schema.ts` — add `spanFrameIds?: string[]` to `Door` interface
+- [x]`shared/pricing.ts` — add `SLIDING_DOOR_PRICES: Record<100|150|200|250|300, number>` with realistic EUR base prices
+- [x]`shared/pricing.ts` — add `getSlidingDoorPrice(spanWidthCm: number): number` helper
+- [x]`shared/buildState.ts` — add `canAddSlidingDoor(state: BuildState, spanFrameIds: string[]): { ok: boolean; reason?: string }` with all validation rules
+- [x]`shared/buildState.ts` — update `removeFrameCascade` to also cascade-remove any door whose `spanFrameIds` includes the removed frameId
+- [x]`shared/buildState.test.ts` — add tests for `canAddSlidingDoor` (valid span, corner frame rejected, gap rejected, unsupported width rejected, frame-with-existing-door rejected)
+- [x]Run `tsc --noEmit` + `npx vitest run`
 
 ### Story 4 — Sliding doors 3D
-- [ ] `client/src/components/Scene3D.tsx` — in the door rendering loop, add `if (door.type === 'sliding')` branch
-- [ ] Compute `totalSpanWidth` from `door.spanFrameIds` (sum frame widths) in cm, convert to Three.js units
-- [ ] Create two `BoxGeometry` panels: each `totalSpanWidth/2` wide, same height as frame, depth 2cm; offset left panel to start at span start, right panel at span end, both overlapping ~5 cm at center
-- [ ] Apply same material selection logic as hinged doors (style → material map already exists)
-- [ ] Dispose geometries on rebuild (follow existing dispose pattern)
-- [ ] Run `/scene-audit` — verify 0 🔴 Critical
+- [x]`client/src/components/Scene3D.tsx` — in the door rendering loop, add `if (door.type === 'sliding')` branch
+- [x]Compute `totalSpanWidth` from `door.spanFrameIds` (sum frame widths) in cm, convert to Three.js units
+- [x]Create two `BoxGeometry` panels: each `totalSpanWidth/2` wide, same height as frame, depth 2cm; offset left panel to start at span start, right panel at span end, both overlapping ~5 cm at center
+- [x]Apply same material selection logic as hinged doors (style → material map already exists)
+- [x]Dispose geometries on rebuild (follow existing dispose pattern)
+- [x]Run `/scene-audit` — verify 0 🔴 Critical
 
 ### Story 5 — Sliding doors UI (DoorsPanel)
-- [ ] Wrap existing DoorsPanel content in a "Hinged" tab; add "Sliding" tab using Radix `Tabs`
-- [ ] In "Sliding" tab: render a checklist of front-wall regular frames with checkboxes (filter out corner and side-wall frames)
-- [ ] Compute span: verify contiguous order, sum widths, check supported sizes; show inline error if invalid
-- [ ] Add style and color selectors (reuse hinged door style/color UI)
-- [ ] "Add Sliding Doors" button calls `onAddDoors` with `[{ type: 'sliding', frameId: spanFrameIds[0], spanFrameIds, style, color }]`
-- [ ] Current doors list: render sliding entries with "Sliding pair · Ncm" label and remove button
-- [ ] Run `tsc --noEmit`
+- [x]Wrap existing DoorsPanel content in a "Hinged" tab; add "Sliding" tab using Radix `Tabs`
+- [x]In "Sliding" tab: render a checklist of front-wall regular frames with checkboxes (filter out corner and side-wall frames)
+- [x]Compute span: verify contiguous order, sum widths, check supported sizes; show inline error if invalid
+- [x]Add style and color selectors (reuse hinged door style/color UI)
+- [x]"Add Sliding Doors" button calls `onAddDoors` with `[{ type: 'sliding', frameId: spanFrameIds[0], spanFrameIds, style, color }]`
+- [x]Current doors list: render sliding entries with "Sliding pair · Ncm" label and remove button
+- [x]Run `tsc --noEmit`
 
 ### Story 6 — Real analytics
-- [ ] `server/routes.ts` — add `GET /api/admin/analytics` protected by `requireAdmin`
-- [ ] Group `storage.listOrders()` results by `createdAt` month; compute `{ month: 'Jan', revenue: number, orders: number }[]`
-- [ ] Group by `configurationId` for top configs; return top 5 by order count
-- [ ] `client/src/pages/admin/Analytics.tsx` — delete static `MONTHLY` and `TOP_CONFIGS` arrays
-- [ ] Add React Query `useQuery` call to `/api/admin/analytics` with loading skeleton and error state
-- [ ] Handle empty state: show "No orders yet" when data arrays are empty
-- [ ] Run `tsc --noEmit`
+- [x]`server/routes.ts` — add `GET /api/admin/analytics` protected by `requireAdmin`
+- [x]Group `storage.listOrders()` results by `createdAt` month; compute `{ month: 'Jan', revenue: number, orders: number }[]`
+- [x]Group by `configurationId` for top configs; return top 5 by order count
+- [x]`client/src/pages/admin/Analytics.tsx` — delete static `MONTHLY` and `TOP_CONFIGS` arrays
+- [x]Add React Query `useQuery` call to `/api/admin/analytics` with loading skeleton and error state
+- [x]Handle empty state: show "No orders yet" when data arrays are empty
+- [x]Run `tsc --noEmit`
 
 ---
 
@@ -194,15 +194,15 @@ Investigation `investigation-2026-03-07-v2-gaps.md` confirmed that `DoorsPanel.t
 
 ## Definition of Done
 
-- [ ] `tsc --noEmit` exits 0
-- [ ] `npm run build` exits 0
-- [ ] `/review` returns 0 🔴 Critical findings
-- [ ] `npx vitest run` passes (all tests green, new tests for `canAddSlidingDoor` included)
-- [ ] No `console.log` or `console.warn` in committed files
-- [ ] No `TODO` / `FIXME` in committed files
-- [ ] `/scene-audit` returns 0 🔴 Critical (Scene3D was modified)
-- [ ] DoorsPanel shows `€` not `$`
-- [ ] HowItWorks contains no KALLAX reference
-- [ ] Sliding doors appear in 3D preview across a multi-frame span
-- [ ] Admin Analytics shows real order data (or empty state), not hardcoded numbers
-- [ ] All story acceptance criteria checked off
+- [x]`tsc --noEmit` exits 0
+- [x]`npm run build` exits 0
+- [x]`/review` returns 0 🔴 Critical findings
+- [x]`npx vitest run` passes (all tests green, new tests for `canAddSlidingDoor` included)
+- [x]No `console.log` or `console.warn` in committed files
+- [x]No `TODO` / `FIXME` in committed files
+- [x]`/scene-audit` returns 0 🔴 Critical (Scene3D was modified)
+- [x]DoorsPanel shows `€` not `$`
+- [x]HowItWorks contains no KALLAX reference
+- [x]Sliding doors appear in 3D preview across a multi-frame span
+- [x]Admin Analytics shows real order data (or empty state), not hardcoded numbers
+- [x]All story acceptance criteria checked off

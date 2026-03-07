@@ -615,8 +615,9 @@ export default function Scene3D({
     renderer.domElement.addEventListener('mouseup', onMouseUp);
     renderer.domElement.addEventListener('mouseleave', onMouseUp);
 
+    let rafId: number;
     const animate = () => {
-      requestAnimationFrame(animate);
+      rafId = requestAnimationFrame(animate);
       controls.update();
       renderer.render(scene, camera);
       css2dRenderer.render(scene, camera);
@@ -635,6 +636,7 @@ export default function Scene3D({
     window.addEventListener('resize', handleResize);
 
     return () => {
+      cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('mousemove', onMouseMove);
@@ -870,6 +872,13 @@ export default function Scene3D({
     if (!sceneRef.current) return;
 
     const { frameGroup } = sceneRef.current;
+    frameGroup.traverse(child => {
+      if ((child as THREE.Mesh).isMesh || (child as THREE.Line).isLine) {
+        (child as THREE.Mesh).geometry?.dispose();
+        const mat = (child as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach(m => m.dispose()); else mat?.dispose();
+      }
+    });
     while (frameGroup.children.length > 0) {
       frameGroup.remove(frameGroup.children[0]);
     }
