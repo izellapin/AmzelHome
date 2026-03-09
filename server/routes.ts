@@ -61,6 +61,7 @@ const catalogFrameSchema = z.object({
   depthCm: z.number().positive(),
   priceEur: z.number().nonnegative(),
   frameType: z.string().min(1),
+  stockQty: z.number().int().min(0).optional(),
 });
 
 const catalogDoorSchema = z.object({
@@ -68,6 +69,7 @@ const catalogDoorSchema = z.object({
   colorId: z.string().min(1),
   panelWidthCm: z.number().positive(),
   priceEur: z.number().nonnegative(),
+  stockQty: z.number().int().min(0).optional(),
 });
 
 const catalogHandleSchema = z.object({
@@ -76,11 +78,13 @@ const catalogHandleSchema = z.object({
   lengthMm: z.number().positive().optional(),
   availableColors: z.array(z.string()),
   price: z.number().nonnegative(),
+  stockQty: z.number().int().min(0).optional(),
 });
 
 const catalogInteriorSchema = z.object({
   itemType: z.string().min(1),
   priceEur: z.number().nonnegative(),
+  stockQty: z.number().int().min(0).optional(),
 });
 
 const catalogColorSchema = z.object({
@@ -300,7 +304,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/catalog/frames", requireAdmin, async (req, res) => {
     const body = validateBody(catalogFrameSchema, req, res);
     if (!body) return;
-    const entry = await storage.createCatalogFrame(body);
+    const entry = await storage.createCatalogFrame({ ...body, stockQty: body.stockQty ?? 0 });
     return res.status(201).json({ data: entry });
   });
 
@@ -328,7 +332,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/catalog/doors", requireAdmin, async (req, res) => {
     const body = validateBody(catalogDoorSchema, req, res);
     if (!body) return;
-    const entry = await storage.createCatalogDoor(body);
+    const entry = await storage.createCatalogDoor({ ...body, stockQty: body.stockQty ?? 0 });
     return res.status(201).json({ data: entry });
   });
 
@@ -356,7 +360,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/catalog/handles", requireAdmin, async (req, res) => {
     const body = validateBody(catalogHandleSchema, req, res);
     if (!body) return;
-    const entry = await storage.createCatalogHandle(body);
+    const entry = await storage.createCatalogHandle({ ...body, stockQty: body.stockQty ?? 0 });
     return res.status(201).json({ data: entry });
   });
 
@@ -384,7 +388,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/catalog/interiors", requireAdmin, async (req, res) => {
     const body = validateBody(catalogInteriorSchema, req, res);
     if (!body) return;
-    const entry = await storage.createCatalogInterior(body);
+    const entry = await storage.createCatalogInterior({ ...body, stockQty: body.stockQty ?? 0 });
     return res.status(201).json({ data: entry });
   });
 

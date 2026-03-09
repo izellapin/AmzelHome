@@ -23,6 +23,7 @@ import {
   Plus,
   Power,
   ImagePlus,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -37,6 +38,7 @@ interface CatalogFrameEntry {
   depthCm: number;
   priceEur: number;
   frameType: string;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -47,6 +49,7 @@ interface CatalogDoorEntry {
   colorId: string;
   panelWidthCm: number;
   priceEur: number;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -58,6 +61,7 @@ interface CatalogHandleEntry {
   lengthMm?: number;
   availableColors: string[];
   price: number;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -66,6 +70,7 @@ interface CatalogInteriorEntry {
   id: string;
   itemType: string;
   priceEur: number;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -166,6 +171,43 @@ function PriceInput({
   );
 }
 
+function StockCell({ value, onSave }: { value: number; onSave: (qty: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  const [saved, setSaved] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setDraft(String(value)); }, [value]);
+
+  function commit() {
+    const n = parseInt(draft, 10);
+    if (isNaN(n) || n < 0) { setDraft(String(value)); return; }
+    if (n !== value) {
+      onSave(n);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Input
+        ref={ref}
+        type="number"
+        min={0}
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={e => {
+          if (e.key === "Enter") { commit(); ref.current?.blur(); }
+          if (e.key === "Escape") setDraft(String(value));
+        }}
+        className="h-7 w-16 text-xs"
+      />
+      {saved && <span className="text-xs text-green-600">Saved ✓</span>}
+    </div>
+  );
+}
+
 function ActiveBadge({ isActive }: { isActive: boolean }) {
   return (
     <span
@@ -240,11 +282,13 @@ function SectionError({ onRetry }: { onRetry: () => void }) {
 function FrameRow({
   frame,
   onSave,
+  onSaveStock,
   onToggle,
   onImageUploaded,
 }: {
   frame: CatalogFrameEntry;
   onSave: (id: string, price: number) => void;
+  onSaveStock: (id: string, qty: number) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onImageUploaded: (id: string, url: string) => void;
 }) {
@@ -270,7 +314,7 @@ function FrameRow({
     if (e.key === "Escape") { setEditing(false); setDraftPrice(String(frame.priceEur)); }
   }
 
-  const label = `${frame.widthCm}×${frame.heightCm}×${frame.depthCm} cm (${frame.frameType})`;
+  const label = `${frame.heightCm}×${frame.depthCm} cm`;
 
   return (
     <tr className={cn("group transition-colors", editing ? "bg-muted/40" : "hover:bg-muted/20", !frame.isActive && "opacity-50")}>
@@ -278,13 +322,15 @@ function FrameRow({
         <ImageUploadCell entity="frames" id={frame.id} imageUrl={frame.imageUrl} onUploaded={url => onImageUploaded(frame.id, url)} />
       </td>
       <td className="px-6 py-3 font-medium">{label}</td>
-      <td className="px-4 py-3 text-xs text-muted-foreground hidden sm:table-cell">{frame.frameType}</td>
       <td className="px-4 py-2.5">
         {editing ? (
           <PriceInput value={draftPrice} onChange={setDraftPrice} onKeyDown={handleKeyDown} inputRef={priceRef} />
         ) : (
           <span className="font-semibold">€{frame.priceEur}</span>
         )}
+      </td>
+      <td className="px-4 py-2.5">
+        <StockCell value={frame.stockQty} onSave={qty => onSaveStock(frame.id, qty)} />
       </td>
       <td className="px-4 py-2.5"><ActiveBadge isActive={frame.isActive} /></td>
       <td className="px-4 py-2.5 w-32">
@@ -335,7 +381,7 @@ function AddFrameDialog({ open, onClose, onAdd }: { open: boolean; onClose: () =
 
   function handleSubmit() {
     if (!validate()) return;
-    onAdd({ widthCm: Number(form.widthCm), heightCm: Number(form.heightCm), depthCm: Number(form.depthCm), frameType: form.frameType, priceEur: Number(form.priceEur) });
+    onAdd({ widthCm: Number(form.widthCm), heightCm: Number(form.heightCm), depthCm: Number(form.depthCm), frameType: form.frameType, priceEur: Number(form.priceEur), stockQty: 0 });
     onClose();
   }
 
@@ -380,8 +426,17 @@ function AddFrameDialog({ open, onClose, onAdd }: { open: boolean; onClose: () =
   );
 }
 
+const FRAME_GROUP_ORDER = ['50', '75', '100', 'corner'];
+const FRAME_GROUP_LABELS: Record<string, string> = {
+  '50': '50 cm Frame',
+  '75': '75 cm Frame',
+  '100': '100 cm Frame',
+  'corner': 'Corner Frame',
+};
+
 function FramesSection() {
   const [addOpen, setAddOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(FRAME_GROUP_ORDER));
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -412,6 +467,23 @@ function FramesSection() {
 
   const frames = data?.data ?? [];
 
+  const frameGroups = frames.reduce((acc, f) => {
+    const key = f.frameType === 'corner' ? 'corner' : String(f.widthCm);
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(f);
+    return acc;
+  }, {} as Record<string, CatalogFrameEntry[]>);
+
+  const sortedGroupKeys = FRAME_GROUP_ORDER.filter(k => frameGroups[k]);
+
+  function toggleGroup(key: string) {
+    setOpenGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+
   return (
     <Card>
       <div className="flex items-center gap-2.5 px-6 py-4 border-b">
@@ -426,29 +498,50 @@ function FramesSection() {
         {isLoading ? <SectionLoading /> : isError ? <SectionError onRetry={refetch} /> : frames.length === 0 ? (
           <p className="px-6 py-8 text-center text-sm text-muted-foreground">No frame variants yet.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-muted/30">
-                <th className="w-16 hidden lg:table-cell" />
-                <th className="text-left px-6 py-2.5 text-xs font-medium text-muted-foreground">Dimensions</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden sm:table-cell">Type</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Price</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Status</th>
-                <th className="w-32" />
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {frames.map(f => (
-                <FrameRow
-                  key={f.id}
-                  frame={f}
-                  onSave={(id, price) => updateFrame.mutate({ id, body: { priceEur: price } })}
-                  onToggle={(id, isActive) => updateFrame.mutate({ id, body: { isActive } })}
-                  onImageUploaded={(id, url) => updateFrame.mutate({ id, body: { imageUrl: url } })}
-                />
-              ))}
-            </tbody>
-          </table>
+          <div className="divide-y">
+            {sortedGroupKeys.map(groupKey => {
+              const groupFrames = frameGroups[groupKey];
+              const isOpen = openGroups.has(groupKey);
+              return (
+                <div key={groupKey}>
+                  <button
+                    className="w-full flex items-center gap-3 px-6 py-3 text-sm font-medium hover:bg-muted/30 transition-colors text-left"
+                    onClick={() => toggleGroup(groupKey)}
+                  >
+                    <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition-transform", isOpen && "rotate-180")} />
+                    {FRAME_GROUP_LABELS[groupKey] ?? groupKey}
+                    <span className="ml-auto text-xs font-normal text-muted-foreground">{groupFrames.length} variants</span>
+                  </button>
+                  {isOpen && (
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-muted/20">
+                          <th className="w-16 hidden lg:table-cell" />
+                          <th className="text-left px-6 py-2 text-xs font-medium text-muted-foreground">H × D</th>
+                          <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Price</th>
+                          <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Stock</th>
+                          <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Status</th>
+                          <th className="w-32" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {groupFrames.map(f => (
+                          <FrameRow
+                            key={f.id}
+                            frame={f}
+                            onSave={(id, price) => updateFrame.mutate({ id, body: { priceEur: price } })}
+                            onSaveStock={(id, qty) => updateFrame.mutate({ id, body: { stockQty: qty } })}
+                            onToggle={(id, isActive) => updateFrame.mutate({ id, body: { isActive } })}
+                            onImageUploaded={(id, url) => updateFrame.mutate({ id, body: { imageUrl: url } })}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </CardContent>
       <AddFrameDialog open={addOpen} onClose={() => setAddOpen(false)} onAdd={body => addFrame.mutate(body)} />
@@ -461,11 +554,13 @@ function FramesSection() {
 function DoorRow({
   door,
   onSave,
+  onSaveStock,
   onToggle,
   onImageUploaded,
 }: {
   door: CatalogDoorEntry;
   onSave: (id: string, price: number) => void;
+  onSaveStock: (id: string, qty: number) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onImageUploaded: (id: string, url: string) => void;
 }) {
@@ -493,15 +588,16 @@ function DoorRow({
       <td className="px-4 py-2.5 hidden lg:table-cell">
         <ImageUploadCell entity="doors" id={door.id} imageUrl={door.imageUrl} onUploaded={url => onImageUploaded(door.id, url)} />
       </td>
-      <td className="px-6 py-3 font-medium capitalize">{door.style}</td>
-      <td className="px-4 py-3 text-xs text-muted-foreground hidden sm:table-cell">{door.panelWidthCm} cm</td>
-      <td className="px-4 py-3 text-xs text-muted-foreground hidden md:table-cell">{door.colorId}</td>
+      <td className="px-6 py-3 font-medium">{door.panelWidthCm} cm</td>
       <td className="px-4 py-2.5">
         {editing ? (
           <PriceInput value={draftPrice} onChange={setDraftPrice} onKeyDown={handleKeyDown} inputRef={priceRef} />
         ) : (
           <span className="font-semibold">€{door.priceEur}</span>
         )}
+      </td>
+      <td className="px-4 py-2.5">
+        <StockCell value={door.stockQty} onSave={qty => onSaveStock(door.id, qty)} />
       </td>
       <td className="px-4 py-2.5"><ActiveBadge isActive={door.isActive} /></td>
       <td className="px-4 py-2.5 w-32">
@@ -540,7 +636,7 @@ function AddDoorDialog({ open, onClose, onAdd }: { open: boolean; onClose: () =>
   function handleSubmit() {
     const p = parseFloat(form.priceEur);
     if (isNaN(p) || p < 0) { setPriceErr("Enter a valid price"); return; }
-    onAdd({ style: form.style, colorId: form.colorId, panelWidthCm: Number(form.panelWidthCm), priceEur: p });
+    onAdd({ style: form.style, colorId: form.colorId, panelWidthCm: Number(form.panelWidthCm), priceEur: p, stockQty: 0 });
     onClose();
   }
 
@@ -585,8 +681,18 @@ function AddDoorDialog({ open, onClose, onAdd }: { open: boolean; onClose: () =>
   );
 }
 
+const DOOR_STYLE_ORDER = ['plain', 'mirror', 'glass', 'frosted-glass', 'wood-effect'];
+const DOOR_STYLE_LABELS: Record<string, string> = {
+  plain: 'Plain',
+  mirror: 'Mirror',
+  glass: 'Glass',
+  'frosted-glass': 'Frosted Glass',
+  'wood-effect': 'Wood Effect',
+};
+
 function DoorsSection() {
   const [addOpen, setAddOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set(DOOR_STYLE_ORDER));
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -617,6 +723,22 @@ function DoorsSection() {
 
   const doors = data?.data ?? [];
 
+  const doorGroups = doors.reduce((acc, d) => {
+    if (!acc[d.style]) acc[d.style] = [];
+    acc[d.style].push(d);
+    return acc;
+  }, {} as Record<string, CatalogDoorEntry[]>);
+
+  const sortedGroupKeys = DOOR_STYLE_ORDER.filter(s => doorGroups[s]);
+
+  function toggleGroup(key: string) {
+    setOpenGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+
   return (
     <Card>
       <div className="flex items-center gap-2.5 px-6 py-4 border-b">
@@ -631,30 +753,50 @@ function DoorsSection() {
         {isLoading ? <SectionLoading /> : isError ? <SectionError onRetry={refetch} /> : doors.length === 0 ? (
           <p className="px-6 py-8 text-center text-sm text-muted-foreground">No door variants yet.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-muted/30">
-                <th className="w-16 hidden lg:table-cell" />
-                <th className="text-left px-6 py-2.5 text-xs font-medium text-muted-foreground">Style</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden sm:table-cell">Panel width</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Color</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Price</th>
-                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Status</th>
-                <th className="w-32" />
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {doors.map(d => (
-                <DoorRow
-                  key={d.id}
-                  door={d}
-                  onSave={(id, price) => updateDoor.mutate({ id, body: { priceEur: price } })}
-                  onToggle={(id, isActive) => updateDoor.mutate({ id, body: { isActive } })}
-                  onImageUploaded={(id, url) => updateDoor.mutate({ id, body: { imageUrl: url } })}
-                />
-              ))}
-            </tbody>
-          </table>
+          <div className="divide-y">
+            {sortedGroupKeys.map(groupKey => {
+              const groupDoors = doorGroups[groupKey];
+              const isOpen = openGroups.has(groupKey);
+              return (
+                <div key={groupKey}>
+                  <button
+                    className="w-full flex items-center gap-3 px-6 py-3 text-sm font-medium hover:bg-muted/30 transition-colors text-left"
+                    onClick={() => toggleGroup(groupKey)}
+                  >
+                    <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition-transform", isOpen && "rotate-180")} />
+                    {DOOR_STYLE_LABELS[groupKey] ?? groupKey}
+                    <span className="ml-auto text-xs font-normal text-muted-foreground">{groupDoors.length} variants</span>
+                  </button>
+                  {isOpen && (
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-muted/20">
+                          <th className="w-16 hidden lg:table-cell" />
+                          <th className="text-left px-6 py-2 text-xs font-medium text-muted-foreground">Panel width</th>
+                          <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Price</th>
+                          <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Stock</th>
+                          <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Status</th>
+                          <th className="w-32" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {groupDoors.map(d => (
+                          <DoorRow
+                            key={d.id}
+                            door={d}
+                            onSave={(id, price) => updateDoor.mutate({ id, body: { priceEur: price } })}
+                            onSaveStock={(id, qty) => updateDoor.mutate({ id, body: { stockQty: qty } })}
+                            onToggle={(id, isActive) => updateDoor.mutate({ id, body: { isActive } })}
+                            onImageUploaded={(id, url) => updateDoor.mutate({ id, body: { imageUrl: url } })}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </CardContent>
       <AddDoorDialog open={addOpen} onClose={() => setAddOpen(false)} onAdd={body => addDoor.mutate(body)} />
@@ -667,11 +809,13 @@ function DoorsSection() {
 function HandleRow({
   handle,
   onSave,
+  onSaveStock,
   onToggle,
   onImageUploaded,
 }: {
   handle: CatalogHandleEntry;
   onSave: (id: string, price: number) => void;
+  onSaveStock: (id: string, qty: number) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onImageUploaded: (id: string, url: string) => void;
 }) {
@@ -710,6 +854,9 @@ function HandleRow({
         ) : (
           <span className="font-semibold">{handle.price === 0 ? "Free" : `€${handle.price}`}</span>
         )}
+      </td>
+      <td className="px-4 py-2.5">
+        <StockCell value={handle.stockQty} onSave={qty => onSaveStock(handle.id, qty)} />
       </td>
       <td className="px-4 py-2.5"><ActiveBadge isActive={handle.isActive} /></td>
       <td className="px-4 py-2.5 w-32">
@@ -766,6 +913,7 @@ function AddHandleDialog({ open, onClose, onAdd }: { open: boolean; onClose: () 
       lengthMm: form.lengthMm ? parseInt(form.lengthMm, 10) : undefined,
       availableColors: form.colors.split(",").map(c => c.trim()).filter(Boolean),
       price: parseFloat(form.price),
+      stockQty: 0,
     });
     onClose();
   }
@@ -866,6 +1014,7 @@ function HandlesSection() {
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden sm:table-cell">Description</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground hidden md:table-cell">Length</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Price</th>
+                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Stock</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Status</th>
                 <th className="w-32" />
               </tr>
@@ -876,6 +1025,7 @@ function HandlesSection() {
                   key={h.id}
                   handle={h}
                   onSave={(id, price) => updateHandle.mutate({ id, body: { price } })}
+                  onSaveStock={(id, qty) => updateHandle.mutate({ id, body: { stockQty: qty } })}
                   onToggle={(id, isActive) => updateHandle.mutate({ id, body: { isActive } })}
                   onImageUploaded={(id, url) => updateHandle.mutate({ id, body: { imageUrl: url } })}
                 />
@@ -894,11 +1044,13 @@ function HandlesSection() {
 function InteriorRow({
   item,
   onSave,
+  onSaveStock,
   onToggle,
   onImageUploaded,
 }: {
   item: CatalogInteriorEntry;
   onSave: (id: string, price: number) => void;
+  onSaveStock: (id: string, qty: number) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onImageUploaded: (id: string, url: string) => void;
 }) {
@@ -933,6 +1085,9 @@ function InteriorRow({
         ) : (
           <span className="font-semibold">€{item.priceEur}</span>
         )}
+      </td>
+      <td className="px-4 py-2.5">
+        <StockCell value={item.stockQty} onSave={qty => onSaveStock(item.id, qty)} />
       </td>
       <td className="px-4 py-2.5"><ActiveBadge isActive={item.isActive} /></td>
       <td className="px-4 py-2.5 w-32">
@@ -978,7 +1133,7 @@ function AddInteriorDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
 
   function handleSubmit() {
     if (!validate()) return;
-    onAdd({ itemType: form.itemType.trim().toLowerCase().replace(/\s+/g, "-"), priceEur: parseFloat(form.priceEur) });
+    onAdd({ itemType: form.itemType.trim().toLowerCase().replace(/\s+/g, "-"), priceEur: parseFloat(form.priceEur), stockQty: 0 });
     onClose();
   }
 
@@ -1062,6 +1217,7 @@ function InteriorsSection() {
                 <th className="w-16 hidden lg:table-cell" />
                 <th className="text-left px-6 py-2.5 text-xs font-medium text-muted-foreground">Item type</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Price</th>
+                <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Stock</th>
                 <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground">Status</th>
                 <th className="w-32" />
               </tr>
@@ -1072,6 +1228,7 @@ function InteriorsSection() {
                   key={item.id}
                   item={item}
                   onSave={(id, price) => updateInterior.mutate({ id, body: { priceEur: price } })}
+                  onSaveStock={(id, qty) => updateInterior.mutate({ id, body: { stockQty: qty } })}
                   onToggle={(id, isActive) => updateInterior.mutate({ id, body: { isActive } })}
                   onImageUploaded={(id, url) => updateInterior.mutate({ id, body: { imageUrl: url } })}
                 />

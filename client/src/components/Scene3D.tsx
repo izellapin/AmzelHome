@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import type { Frame, CornerFrame, InteriorItem, Door, Handle } from "@shared/schema";
+import type { Frame, RegularFrame, CornerFrame, InteriorItem, Door, Handle } from "@shared/schema";
 import { CORNER_FRAME_BASE_WIDTH, getCornerFrameWidth } from "@shared/schema";
 import { getFrameWidth } from "@shared/buildState";
 import { useCatalog } from "@/lib/catalogContext";
@@ -75,6 +75,8 @@ interface Scene3DProps {
   onPositionFrame?: (frameId: string, newX: number) => void;
   /** When provided, Scene3D sets `.current` to a function that returns a JPEG data URL of the 3D canvas. */
   getCanvasRef?: React.MutableRefObject<(() => string) | null>;
+  /** Active configurator tab — drag-to-reorder is only enabled on the 'frames' tab. */
+  activeTab?: string;
 }
 
 export default function Scene3D({
@@ -92,6 +94,7 @@ export default function Scene3D({
   onMoveFrameWall,
   onPositionFrame,
   getCanvasRef,
+  activeTab,
 }: Scene3DProps) {
   const { handles } = useCatalog();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -148,6 +151,7 @@ export default function Scene3D({
   const onReorderFramesRef = useRef(onReorderFrames);
   const onMoveFrameWallRef = useRef(onMoveFrameWall);
   const onPositionFrameRef = useRef(onPositionFrame);
+  const activeTabRef = useRef(activeTab);
   // Tracks wall positions for drag-zone detection (written by room effect, read by mouse handlers)
   const roomDimsRef = useRef({ leftX: -3, rightX: 350, backZ: -34, roomDepthVal: 350 });
   const roomWidthRef = useRef(roomWidth);
@@ -157,6 +161,7 @@ export default function Scene3D({
   onReorderFramesRef.current = onReorderFrames;
   onMoveFrameWallRef.current = onMoveFrameWall;
   onPositionFrameRef.current = onPositionFrame;
+  activeTabRef.current = activeTab;
 
   // ─── Scene setup (runs once) ───────────────────────────────────────────────
   useEffect(() => {
@@ -169,8 +174,8 @@ export default function Scene3D({
     scene.background = new THREE.Color(0xede9e2);
 
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 5000);
-    camera.position.set(-80, 100, 300);
-    camera.lookAt(0, 100, 0);
+    camera.position.set(200, 220, 650);
+    camera.lookAt(200, 100, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(width, height);
@@ -319,6 +324,8 @@ export default function Scene3D({
 
     const onMouseDown = (event: MouseEvent) => {
       if (event.button !== 0) return;
+      // Drag-to-reorder is only active on the Frames tab
+      if (activeTabRef.current !== 'frames') return;
       getMousePosition(event);
       const frameId = findFrameUnderMouse();
 
@@ -672,14 +679,16 @@ export default function Scene3D({
 
     // Back wall sits 5 cm behind the wardrobe's back face (back face = −depth/2)
     const BACK_Z = -(globalDepth / 2 + 5);
-    // Position the left wall so it aligns with the back face of the left corner arm.
-    // The arm's back panel sits at world x = -(leftCorner.depth). Add a 5 cm gap so it
-    // looks flush rather than clipping through the wall.
+    // The corner arm100 presses against the side wall; its outer face is at world X=0 (left) or X=roomWidth (right).
+    // LEFT_X / roomRight add just a small buffer so the wall plane sits just behind the arm without clipping.
     const leftCorner = frames.find(
       f => f.type === 'corner' && (f as CornerFrame).orientation === 'left'
     );
-    const LEFT_X = leftCorner ? -(leftCorner.depth + 5) : -3;
-    const roomRight = roomWidth + 3; // fixed small buffer — right wall always near roomWidth
+    const rightCorner = frames.find(
+      f => f.type === 'corner' && (f as CornerFrame).orientation === 'right'
+    );
+    const LEFT_X = -3;
+    const roomRight = roomWidth + 3;
     const centerX = (LEFT_X + roomRight) / 2;
     const centerZ = BACK_Z + roomDepth / 2;
 
@@ -895,6 +904,69 @@ export default function Scene3D({
       f => f.type === 'corner' && (f as CornerFrame).orientation === 'left'
     ) as CornerFrame | undefined;
 
+    // Renders interior items and hinged doors onto a side-wall frame group (local space).
+    // Items are added to `group3D` so its rotation.y automatically maps them to world space.
+    const renderSideWallItems = (frame: RegularFrame, group3D: THREE.Group) => {
+      const lx = frame.width / 2; // local X center of the frame
+
+      // Interior items
+      interiors.filter(i => i.frameId === frame.id).forEach(interior => {
+        const interiorMat = new THREE.MeshStandardMaterial({ color: 0x8b7355, roughness: 0.8, metalness: 0.05 });
+        if (interior.kind === 'shelf') {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5), interiorMat);
+          mesh.position.set(lx, interior.y, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          group3D.add(mesh);
+        } else if (interior.kind === 'drawer') {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(frame.width - 5, 30, frame.depth - 5), interiorMat);
+          mesh.position.set(lx, interior.y, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          group3D.add(mesh);
+        } else if (interior.kind === 'rail') {
+          const geo = new THREE.CylinderGeometry(1, 1, frame.width - 10, 16);
+          geo.rotateZ(Math.PI / 2);
+          const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 }));
+          mesh.position.set(lx, interior.y, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          group3D.add(mesh);
+        } else if (interior.kind === 'basket') {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(frame.width - 5, 20, frame.depth - 5), interiorMat);
+          mesh.position.set(lx, interior.y, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          group3D.add(mesh);
+        } else if (interior.kind === 'shoe-shelf') {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5), interiorMat);
+          mesh.rotation.x = 0.26;
+          mesh.position.set(lx, interior.y, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          group3D.add(mesh);
+        } else if (interior.kind === 'pull-out-tray') {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(frame.width - 5, 4, frame.depth - 5), new THREE.MeshStandardMaterial({ color: 0xf0ede8, roughness: 0.7, metalness: 0.05 }));
+          mesh.position.set(lx, interior.y, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          group3D.add(mesh);
+        }
+      });
+
+      // Hinged doors only — sliding doors are front-wall only (buildState guard)
+      const doorColorMap: Record<string, number> = { white: 0xf8f8f8, beige: 0xf0e5d8, gray: 0xaaaaaa, black: 0x222222, 'dark-gray': 0x3d3d3d };
+      doors.filter(d => d.frameId === frame.id && d.type === 'hinged').forEach(door => {
+        const doorColor = doorColorMap[door.color] ?? 0xf8f8f8;
+        let mat: THREE.Material;
+        if (door.style === 'mirror') mat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.9, roughness: 0.1 });
+        else if (door.style === 'glass') mat = new THREE.MeshPhysicalMaterial({ color: doorColor, transparent: true, opacity: 0.3, metalness: 0.1, roughness: 0.1, transmission: 0.7 });
+        else if (door.style === 'frosted-glass') mat = new THREE.MeshPhysicalMaterial({ color: 0xdde8ee, transparent: true, opacity: 0.55, roughness: 0.4, metalness: 0.05, transmission: 0.4 });
+        else if (door.style === 'wood-effect') mat = new THREE.MeshStandardMaterial({ color: 0xa0724a, roughness: 0.85, metalness: 0.0 });
+        else mat = new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.6, metalness: 0.05 });
+
+        const panelW = door.panelWidth ?? frame.width;
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(panelW, frame.height, 1.5), mat);
+        doorMesh.position.set(panelW / 2, frame.height / 2, frame.depth / 2 + 1.5);
+        doorMesh.castShadow = true; doorMesh.receiveShadow = true;
+        group3D.add(doorMesh);
+      });
+    };
+
     sortedFrames.forEach((frame) => {
       const isSelected = selectedFrameId === frame.id;
 
@@ -915,6 +987,7 @@ export default function Scene3D({
         frameGroup3D.rotation.y = -Math.PI / 2;
         frameGroup3D.position.set(armPosX, 0, posZ);
         frameGroup.add(frameGroup3D);
+        renderSideWallItems(frame, frameGroup3D);
         return;
       }
 
@@ -933,6 +1006,7 @@ export default function Scene3D({
         frameGroup3D.rotation.y = Math.PI / 2;
         frameGroup3D.position.set(armPosX, 0, posZ);
         frameGroup.add(frameGroup3D);
+        renderSideWallItems(frame, frameGroup3D);
         return;
       }
 
@@ -973,7 +1047,7 @@ export default function Scene3D({
           } else if (interior.kind === 'shoe-shelf') {
             const shoeShelfGeo = new THREE.BoxGeometry(frame.width - 5, 1.8, frame.depth - 5);
             const shoeShelfMesh = new THREE.Mesh(shoeShelfGeo, interiorMat);
-            shoeShelfMesh.rotation.z = 0.26;
+            shoeShelfMesh.rotation.x = 0.26; // forward tilt (X-axis), not sideways (Z-axis)
             shoeShelfMesh.position.set(frame.x + frame.width / 2, interior.y, 0);
             shoeShelfMesh.castShadow = true; shoeShelfMesh.receiveShadow = true;
             frameGroup.add(shoeShelfMesh);
@@ -1148,7 +1222,9 @@ export default function Scene3D({
         const arm100 = createRealisticFrame(arm100Width, height, depth, frame.color, 0, false, `${frame.id}-arm100`);
         const armRotationY = isRightCorner ? -Math.PI / 2 : Math.PI / 2;
         const armPosX = frame.x + (isRightCorner ? arm50Width + depth / 2 : -depth / 2);
-        const armPosZ = -depth / 2 + 8 + (isRightCorner ? 0 : arm100Width);
+        // Arm runs along the side wall from back face (Z = -depth/2) to front (Z = -depth/2 + 100).
+        // The "+8" offset was incorrect — it pushed the arm 8 cm too far toward the viewer.
+        const armPosZ = -depth / 2 + (isRightCorner ? 0 : arm100Width);
         arm100.rotation.y = armRotationY;
         arm100.position.set(armPosX, 0, armPosZ);
         cornerGroup.add(arm100);
@@ -1162,7 +1238,7 @@ export default function Scene3D({
 
           const highlight100Geo = new THREE.BoxGeometry(depth + 1, height + 1, arm100Width + 1);
           const highlight100 = new THREE.LineSegments(new THREE.EdgesGeometry(highlight100Geo), highlightMat);
-          highlight100.position.set(frame.x + (isRightCorner ? arm50Width + depth / 2 : -depth / 2), height / 2, -depth / 2 + 8 + arm100Width / 2);
+          highlight100.position.set(frame.x + (isRightCorner ? arm50Width + depth / 2 : -depth / 2), height / 2, -depth / 2 + arm100Width / 2);
           cornerGroup.add(highlight100);
         }
 
@@ -1267,9 +1343,11 @@ export default function Scene3D({
       let minCX = Infinity, maxCX = -Infinity;
 
       frontFrames.forEach(f => {
-        const fw = getFrameWidth(f); // handles both regular (f.width) and corner (53 + depth)
+        // getFrameWidth returns arm depth + front face (53 cm) for corners — the full room footprint.
+        const fw = getFrameWidth(f);
         totalW += fw;
-        const cx = f.x + fw / 2;
+        // For corner frames center the label above the visible front face (arm50), not the full footprint
+        const cx = f.type === 'regular' ? f.x + fw / 2 : f.x + CORNER_FRAME_BASE_WIDTH / 2;
         if (cx < minCX) minCX = cx;
         if (cx > maxCX) maxCX = cx;
 
@@ -1325,10 +1403,10 @@ export default function Scene3D({
     const frontFrames = frames.filter(f => f.wall !== 'left-side' && f.wall !== 'right-side');
     const allFrames = frames;
 
-    // Build a structural key: count + total front width. Reordering doesn't change either,
-    // so the camera stays still. Adding/removing a frame changes count → camera repositions.
+    // Camera only repositions on the 0→1 and 1→0 transitions.
+    // After the first frame is placed the user controls the camera freely.
     const totalFrontWidth = frontFrames.reduce((s, f) => s + getFrameWidth(f), 0);
-    const cameraKey = `${frames.length}:${totalFrontWidth}`;
+    const cameraKey = frames.length > 0 ? 'has-frames' : 'no-frames';
     if (cameraKey === prevCameraKeyRef.current) return;
     prevCameraKeyRef.current = cameraKey;
 
@@ -1354,20 +1432,20 @@ export default function Scene3D({
         // Corner frame: center the view on the whole wardrobe
         targetX = centerX;
         cameraX = centerX - totalWidth * 0.15;
-        distance = Math.max(totalWidth * 0.7, avgHeight * 1.1, 250);
+        distance = Math.max(totalFrontWidth * 1.5, avgHeight * 1.5, 500);
       } else {
         // No corner: left-corner-of-room perspective — camera near the left wall looking right
         targetX = minX;
         cameraX = minX - 80;
-        distance = 300;
+        distance = Math.max(totalFrontWidth * 1.5, 500);
       }
 
       sceneRef.current.camera.position.set(cameraX, cameraHeight, distance);
       sceneRef.current.controls.target.set(targetX, avgHeight / 2, 0);
       sceneRef.current.controls.update();
     } else {
-      sceneRef.current.camera.position.set(0, 100, 250);
-      sceneRef.current.controls.target.set(0, 100, 0);
+      sceneRef.current.camera.position.set(200, 220, 650);
+      sceneRef.current.controls.target.set(200, 100, 0);
       sceneRef.current.controls.update();
     }
   }, [frames]); // selectedFrameId intentionally excluded — camera must not jump on select

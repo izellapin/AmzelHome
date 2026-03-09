@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToastAction } from "@/components/ui/toast";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, ArrowRight, TriangleAlert, Save } from "lucide-react";
+import { cn } from "@/lib/utils";
 import Scene3D from "./Scene3D";
 import FramesPanel from "./FramesPanel";
 import DoorsPanel from "./DoorsPanel";
@@ -106,8 +107,10 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       const requestedWall = frame.wall; // explicit wall from FramesPanel
 
       if (isLeftCorner) {
-        // Left corner always at x=0; shift all front-wall frames right to make room
-        x = 0;
+        // Left corner placed at x=depth so its arm (depth cm) fills x=0→depth flush with the left wall.
+        // The arm50 front face then spans x=depth to x=depth+53.
+        // Existing front frames shift right by getCornerFrameWidth(depth) = depth+53 to stay flush.
+        x = frame.depth;
         baseFrames = prev.frames.map(f =>
           (f.wall !== 'left-side' && f.wall !== 'right-side') ? { ...f, x: f.x + getCornerFrameWidth(frame.depth) } : f
         );
@@ -210,28 +213,11 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       const frame = prev.frames.find(f => f.id === frameId);
       if (!frame || frame.type !== 'regular') return prev;
 
+      // Only update the wall property — handlePositionFrame sets the correct x immediately after.
+      // Repacking all frames here caused other frames to jump out of their free positions.
       const newWall: 'left-side' | 'right-side' | undefined = targetWall === 'front' ? undefined : targetWall;
-      const updatedFrame = { ...frame, wall: newWall } as Frame;
-      const allFrames = prev.frames.map(f => f.id === frameId ? updatedFrame : f);
-
-      let xFront = 0;
-      const frontWithPos = allFrames
-        .filter(f => f.wall !== 'left-side' && f.wall !== 'right-side')
-        .sort((a, b) => a.x - b.x)
-        .map(f => { const r = { ...f, x: xFront }; xFront += getFrameWidth(f); return r; });
-
-      let xRight = 0;
-      const rightWithPos = allFrames
-        .filter(f => f.wall === 'right-side')
-        .map(f => { const r = { ...f, x: xRight }; xRight += getFrameWidth(f); return r; });
-
-      let xLeft = 0;
-      const leftWithPos = allFrames
-        .filter(f => f.wall === 'left-side')
-        .map(f => { const r = { ...f, x: xLeft }; xLeft += getFrameWidth(f); return r; });
-
-      const newFrames = [...frontWithPos, ...rightWithPos, ...leftWithPos];
-      return { ...prev, frames: newFrames, totalWidthCm: calculateTotalWidth(newFrames) };
+      const frames = prev.frames.map(f => f.id === frameId ? { ...f, wall: newWall } as Frame : f);
+      return { ...prev, frames, totalWidthCm: calculateTotalWidth(frames) };
     });
   };
 
@@ -377,7 +363,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
     );
   }, [buildState.frames, buildState.doors, buildState.handles, buildState.interiors, catalog.colors, catalog.handles]);
 
-  // Front-wall width only (excludes side-wall frames) — compared against room width
+  // Front-wall width only (excludes side-wall frames) — compared against room width.
+  // Corner frames: arm (depth cm) + front face (53 cm) = getFrameWidth contributes the full footprint.
   const frontWallWidth = useMemo(() => {
     return buildState.frames
       .filter(f => f.wall !== 'left-side' && f.wall !== 'right-side')
@@ -390,23 +377,74 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
 
   // Layout overflow is surfaced to the user via the widthOverflow alert in the UI — no console output needed.
 
-  // Load config from URL ?config=<id> on mount
+  // Load config from URL ?config=<id> on mount; fall back to localStorage
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const id = params.get("config");
-    if (!id) return;
-    fetch(`/api/configurations/${id}`)
-      .then(r => r.ok ? r.json() : null)
-      .then((json: { data: { id: string; buildState: BuildState } } | null) => {
-        if (json?.data?.buildState) {
-          setBuildState(json.data.buildState);
-          setConfigId(json.data.id);
-        } else {
-          toast({ title: "Design not found", description: "The shared design could not be loaded.", variant: "destructive" });
+    const urlId = params.get("config");
+
+    if (urlId) {
+      fetch(`/api/configurations/${urlId}`)
+        .then(r => r.ok ? r.json() : null)
+        .then((json: { data: { id: string; buildState: BuildState } } | null) => {
+          if (json?.data?.buildState) {
+            setBuildState(json.data.buildState);
+            setConfigId(json.data.id);
+          } else {
+            toast({ title: "Design not found", description: "The shared design could not be loaded.", variant: "destructive" });
+          }
+        })
+        .catch(() => toast({ title: "Design not found", description: "Could not reach the server.", variant: "destructive" }));
+      return;
+    }
+
+    // No URL param — restore from localStorage if available
+    try {
+      const saved = localStorage.getItem("pax-configurator-state");
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          buildState?: BuildState;
+          configId?: string | null;
+          roomSize?: { width: number; depth: number; height: number };
+          roomSetupDone?: boolean;
+        };
+        if (parsed.buildState) {
+          // Migration: old left-corner frames were placed at x=0; correct placement is x=frame.depth
+          // (so the arm100 runs along the left wall at world X=0..depth, not X=-depth..0).
+          const migratedFrames = parsed.buildState.frames.map(f => {
+            if (f.type === 'corner' && (f as CornerFrame).orientation === 'left' && f.x < (f as CornerFrame).depth) {
+              return { ...f, x: (f as CornerFrame).depth };
+            }
+            return f;
+          });
+          setBuildState({ ...parsed.buildState, frames: migratedFrames });
         }
-      })
-      .catch(() => toast({ title: "Design not found", description: "Could not reach the server.", variant: "destructive" }));
+        if (parsed.configId) {
+          setConfigId(parsed.configId);
+          const url = new URL(window.location.href);
+          url.searchParams.set("config", parsed.configId);
+          window.history.replaceState({}, "", url.toString());
+        }
+        if (parsed.roomSize) setRoomSize(parsed.roomSize);
+        if (parsed.roomSetupDone) setRoomSetupDone(true);
+      }
+    } catch {
+      // Ignore malformed localStorage data
+    }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Persist state to localStorage on every change
+  useEffect(() => {
+    try {
+      localStorage.setItem("pax-configurator-state", JSON.stringify({
+        buildState,
+        configId,
+        roomSize,
+        roomSetupDone,
+      }));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [buildState, configId, roomSize, roomSetupDone]);
 
   const handleSave = useCallback(async () => {
     if (isSaving) return;
@@ -497,6 +535,7 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
             onMoveFrameWall={handleMoveFrameWall}
             onPositionFrame={handlePositionFrame}
             getCanvasRef={canvasDataUrlRef}
+            activeTab={activeTab}
           />
         </div>
 
@@ -597,65 +636,58 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                 </Alert>
               )}
               <Tabs value={activeTab} onValueChange={handleStepChange} className="flex-1 flex flex-col overflow-hidden">
-                <TabsList className="grid w-full grid-cols-5 mb-4">
-                  <TabsTrigger 
-                    value="frames" 
-                    className="relative"
-                    data-testid="tab-frames"
-                  >
-                    Frames
-                    {stepCounts.frames > 0 && (
-                      <Badge variant="secondary" className="ml-1 h-5 min-w-5 px-1">
-                        {stepCounts.frames}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger 
-                    value="doors"
-                    disabled={!canAccessStep(buildState, 'doors')}
-                    className="relative"
-                    data-testid="tab-doors"
-                  >
-                    Doors
-                    {stepCounts.doors > 0 && (
-                      <Badge variant="secondary" className="ml-1 h-5 min-w-5 px-1">
-                        {stepCounts.doors}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger 
-                    value="handles"
-                    disabled={!canAccessStep(buildState, 'handles')}
-                    className="relative"
-                    data-testid="tab-handles"
-                  >
-                    Handles
-                    {stepCounts.handles > 0 && (
-                      <Badge variant="secondary" className="ml-1 h-5 min-w-5 px-1">
-                        {stepCounts.handles}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger 
-                    value="interiors"
-                    disabled={!canAccessStep(buildState, 'interiors')}
-                    className="relative"
-                    data-testid="tab-interiors"
-                  >
-                    Interiors
-                    {stepCounts.interiors > 0 && (
-                      <Badge variant="secondary" className="ml-1 h-5 min-w-5 px-1">
-                        {stepCounts.interiors}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="summary"
-                    disabled={buildState.frames.length === 0}
-                    data-testid="tab-summary"
-                  >
-                    Summary
-                  </TabsTrigger>
+                {/* Step indicator — items-start so connector can align with circle center via mt-3.5 */}
+                <div className="flex items-start w-full mb-5">
+                  {([
+                    { id: 'frames' as const, label: 'Frames', count: stepCounts.frames, canAccess: true },
+                    { id: 'doors' as const, label: 'Doors', count: stepCounts.doors, canAccess: canAccessStep(buildState, 'doors') },
+                    { id: 'handles' as const, label: 'Handles', count: stepCounts.handles, canAccess: canAccessStep(buildState, 'handles') },
+                    { id: 'interiors' as const, label: 'Interior', count: stepCounts.interiors, canAccess: canAccessStep(buildState, 'interiors') },
+                    { id: 'summary' as const, label: 'Review', count: 0, canAccess: buildState.frames.length > 0 },
+                  ] as const).map((step, i, arr) => (
+                    <Fragment key={step.id}>
+                      <button
+                        onClick={() => step.canAccess ? handleStepChange(step.id) : undefined}
+                        disabled={!step.canAccess}
+                        data-testid={`tab-${step.id}`}
+                        className={cn(
+                          "flex flex-col items-center gap-1 shrink-0 group",
+                          step.canAccess ? "cursor-pointer" : "cursor-default"
+                        )}
+                      >
+                        <div className={cn(
+                          "w-7 h-7 rounded-full border-2 flex items-center justify-center text-xs font-bold transition-all",
+                          activeTab === step.id
+                            ? "bg-foreground text-background border-foreground"
+                            : step.count > 0
+                              ? "bg-foreground/10 border-foreground/50 text-foreground"
+                              : step.canAccess
+                                ? "border-foreground/30 text-muted-foreground group-hover:border-foreground/60"
+                                : "border-muted text-muted-foreground"
+                        )}>
+                          {step.count > 0 && activeTab !== step.id ? '✓' : i + 1}
+                        </div>
+                        <span className={cn(
+                          "text-[10px] leading-none whitespace-nowrap mt-1",
+                          activeTab === step.id ? "font-semibold text-foreground" : "text-muted-foreground"
+                        )}>
+                          {step.label}
+                        </span>
+                      </button>
+                      {i < arr.length - 1 && (
+                        /* mt-3.5 = 14px = center of 28px (w-7) circle */
+                        <div className="flex-1 h-px bg-border mx-1.5 mt-3.5" />
+                      )}
+                    </Fragment>
+                  ))}
+                </div>
+                {/* Hidden TabsList required by Radix for keyboard navigation */}
+                <TabsList className="sr-only">
+                  <TabsTrigger value="frames" data-testid="tab-frames-hidden">Frames</TabsTrigger>
+                  <TabsTrigger value="doors" disabled={!canAccessStep(buildState, 'doors')}>Doors</TabsTrigger>
+                  <TabsTrigger value="handles" disabled={!canAccessStep(buildState, 'handles')}>Handles</TabsTrigger>
+                  <TabsTrigger value="interiors" disabled={!canAccessStep(buildState, 'interiors')}>Interiors</TabsTrigger>
+                  <TabsTrigger value="summary" disabled={buildState.frames.length === 0}>Summary</TabsTrigger>
                 </TabsList>
 
                 <div className="flex-1 overflow-y-auto pr-1">
@@ -758,14 +790,22 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
               </Tabs>
 
               <div className="mt-4 pt-4 border-t space-y-3">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Total Width:</span>
-                  <span className="font-mono font-semibold" data-testid="text-total-width">
-                    {buildState.totalWidthCm} cm ({(buildState.totalWidthCm / 2.54).toFixed(1)}")
-                  </span>
+                <div className="flex justify-between items-center">
+                  <div className="space-y-0.5">
+                    <p className="text-xs text-muted-foreground">Total width</p>
+                    <p className="text-sm font-mono font-semibold" data-testid="text-total-width">
+                      {buildState.totalWidthCm} cm
+                    </p>
+                  </div>
+                  {buildState.frames.length > 0 && (
+                    <div className="text-right space-y-0.5">
+                      <p className="text-xs text-muted-foreground">Total price</p>
+                      <p className="text-sm font-bold">€{totalPrice}</p>
+                    </div>
+                  )}
                 </div>
                 <Separator />
-                <div className="flex justify-between items-center gap-2">
+                <div className="flex items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -776,10 +816,9 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                     <Save className="h-4 w-4 mr-1.5" />
                     {isSaving ? "Saving…" : "Save"}
                   </Button>
-                <div className="flex justify-end">
                   <Button
-                    variant="outline"
                     size="sm"
+                    className="ml-auto"
                     onClick={() => {
                       const steps: Array<BuildStep | 'summary'> = ['frames', 'doors', 'handles', 'interiors', 'summary'];
                       const cur = activeTab === 'summary' ? 'summary' : buildState.step;
@@ -789,8 +828,8 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
                     disabled={buildState.frames.length === 0 || activeTab === 'summary'}
                   >
                     Next
+                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                   </Button>
-                </div>
                 </div>
               </div>
               </>

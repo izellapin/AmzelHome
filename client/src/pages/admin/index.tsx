@@ -10,7 +10,6 @@ import {
   BarChart3,
   Palette,
   Loader2,
-  Tag,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
@@ -19,7 +18,6 @@ import AdminDashboard from "./Dashboard";
 import AdminOrders from "./Orders";
 import AdminProducts from "./Products";
 import AdminColors from "./Colors";
-import AdminPricing from "./Pricing";
 import AdminSettings from "./Settings";
 import AdminAnalytics from "./Analytics";
 
@@ -28,7 +26,6 @@ const NAV_ITEMS = [
   { path: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { path: "/admin/products", label: "Products", icon: Package },
   { path: "/admin/colors", label: "Colors", icon: Palette },
-  { path: "/admin/pricing", label: "Pricing", icon: Tag },
   { path: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { path: "/admin/settings", label: "Settings", icon: Settings },
 ];
@@ -142,7 +139,6 @@ export default function AdminLayout() {
           <Route path="/admin/orders" component={AdminOrders} />
           <Route path="/admin/products" component={AdminProducts} />
           <Route path="/admin/colors" component={AdminColors} />
-          <Route path="/admin/pricing" component={AdminPricing} />
           <Route path="/admin/analytics" component={AdminAnalytics} />
           <Route path="/admin/settings" component={AdminSettings} />
         </Switch>

@@ -12,6 +12,7 @@ export interface CatalogFrameEntry {
   depthCm: number;
   priceEur: number;
   frameType: string;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -22,6 +23,7 @@ export interface CatalogDoorEntry {
   colorId: string;
   panelWidthCm: number;
   priceEur: number;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -33,6 +35,7 @@ export interface CatalogHandleEntry {
   lengthMm?: number;
   availableColors: string[];
   price: number;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -41,6 +44,7 @@ export interface CatalogInteriorEntry {
   id: string;
   itemType: string;
   priceEur: number;
+  stockQty: number;
   isActive: boolean;
   imageUrl?: string;
 }
@@ -146,14 +150,14 @@ export class MemStorage implements IStorage {
       for (const [height, byDepth] of Object.entries(byHeight)) {
         for (const [depth, price] of Object.entries(byDepth)) {
           const id = `regular-${width}-${height}-${depth}`;
-          this.catalogFrames.set(id, { id, widthCm: Number(width), heightCm: Number(height), depthCm: Number(depth), priceEur: price, frameType: 'regular', isActive: true });
+          this.catalogFrames.set(id, { id, widthCm: Number(width), heightCm: Number(height), depthCm: Number(depth), priceEur: price, frameType: 'regular', stockQty: 0, isActive: true });
         }
       }
     }
     for (const [height, byDepth] of Object.entries(CORNER_FRAME_PRICES) as [string, Record<string, number>][]) {
       for (const [depth, price] of Object.entries(byDepth)) {
         const id = `corner-${height}-${depth}`;
-        this.catalogFrames.set(id, { id, widthCm: 53, heightCm: Number(height), depthCm: Number(depth), priceEur: price, frameType: 'corner', isActive: true });
+        this.catalogFrames.set(id, { id, widthCm: 53, heightCm: Number(height), depthCm: Number(depth), priceEur: price, frameType: 'corner', stockQty: 0, isActive: true });
       }
     }
 
@@ -162,17 +166,17 @@ export class MemStorage implements IStorage {
       const parts = key.split('-');
       const panelWidth = Number(parts[parts.length - 1]);
       const style = parts.slice(0, -1).join('-');
-      this.catalogDoors.set(key, { id: key, style, colorId: 'any', panelWidthCm: panelWidth, priceEur: price, isActive: true });
+      this.catalogDoors.set(key, { id: key, style, colorId: 'any', panelWidthCm: panelWidth, priceEur: price, stockQty: 0, isActive: true });
     }
 
     // Handles from DEFAULT_HANDLES
     for (const h of DEFAULT_HANDLES) {
-      this.catalogHandles.set(h.id, { ...h, isActive: true });
+      this.catalogHandles.set(h.id, { ...h, stockQty: 0, isActive: true });
     }
 
     // Interiors from INTERIOR_PRICES
     for (const [itemType, price] of Object.entries(INTERIOR_PRICES)) {
-      this.catalogInteriors.set(itemType, { id: itemType, itemType, priceEur: price, isActive: true });
+      this.catalogInteriors.set(itemType, { id: itemType, itemType, priceEur: price, stockQty: 0, isActive: true });
     }
 
     // Colors from DEFAULT_COLORS

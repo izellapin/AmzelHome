@@ -42,7 +42,7 @@ export function calculateTotalWidth(frames: Frame[]): number {
     if (frame.type === 'regular') {
       total += frame.width;
     } else {
-      // Corner frames: total footprint = 53cm front face + frame depth (arm)
+      // Corner frames: depth cm (arm against side wall) + 53 cm (front face) = total room footprint
       total += getCornerFrameWidth(frame.depth);
     }
   }
