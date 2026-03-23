@@ -5,7 +5,6 @@
   },
   "deploy": {
     "startCommand": "npm run start",
-    "healthcheckPath": "/api/catalog/frames",
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 3
   }
