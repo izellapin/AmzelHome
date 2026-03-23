@@ -456,4 +456,380 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// ─── DatabaseStorage ──────────────────────────────────────────────────────────
+
+import { eq, and, isNull, desc } from "drizzle-orm";
+import { db } from "./db";
+import {
+  users, wardrobeConfigurationsTable, ordersTable,
+  catalogFramesTable, catalogDoorsTable, catalogHandlesTable,
+  catalogInteriorsTable, catalogColorsTable,
+} from "@shared/schema";
+
+function toNum(v: unknown): number {
+  return typeof v === 'string' ? parseFloat(v) : (v as number);
+}
+
+export class DatabaseStorage implements IStorage {
+  // ─── Users ───────────────────────────────────────────────────────────────
+
+  async getUser(id: string): Promise<User | undefined> {
+    const rows = await db.select().from(users).where(eq(users.id, id)).limit(1);
+    return rows[0];
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const rows = await db.select().from(users).where(eq(users.username, username)).limit(1);
+    return rows[0];
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const rows = await db.insert(users).values({ ...insertUser, isAdmin: false }).returning();
+    return rows[0];
+  }
+
+  // ─── Orders ──────────────────────────────────────────────────────────────
+
+  async createOrder(data: { configurationId?: string; totalEur: number; customerEmail: string; shippingAddress: ShippingAddress; stripePaymentIntentId?: string }): Promise<Order> {
+    const rows = await db.insert(ordersTable).values({
+      configurationId: data.configurationId ?? null,
+      totalEur: String(data.totalEur),
+      customerEmail: data.customerEmail,
+      shippingAddress: data.shippingAddress,
+      stripePaymentIntentId: data.stripePaymentIntentId ?? null,
+      status: 'pending',
+    }).returning();
+    return this._mapOrder(rows[0]);
+  }
+
+  async getOrder(id: string): Promise<Order | undefined> {
+    const rows = await db.select().from(ordersTable)
+      .where(and(eq(ordersTable.id, id), isNull(ordersTable.deletedAt)))
+      .limit(1);
+    return rows[0] ? this._mapOrder(rows[0]) : undefined;
+  }
+
+  async updateOrderStatus(id: string, status: OrderStatus, stripePaymentIntentId?: string): Promise<Order | undefined> {
+    const values: Record<string, unknown> = { status, updatedAt: new Date() };
+    if (stripePaymentIntentId) values.stripePaymentIntentId = stripePaymentIntentId;
+    const rows = await db.update(ordersTable).set(values).where(eq(ordersTable.id, id)).returning();
+    return rows[0] ? this._mapOrder(rows[0]) : undefined;
+  }
+
+  async listOrders(filter?: { status?: OrderStatus }): Promise<Order[]> {
+    const rows = await db.select().from(ordersTable)
+      .where(and(isNull(ordersTable.deletedAt), filter?.status ? eq(ordersTable.status, filter.status) : undefined))
+      .orderBy(desc(ordersTable.createdAt));
+    return rows.map(r => this._mapOrder(r));
+  }
+
+  private _mapOrder(r: typeof ordersTable.$inferSelect): Order {
+    return {
+      id: r.id,
+      configurationId: r.configurationId ?? null,
+      totalEur: toNum(r.totalEur),
+      status: r.status as OrderStatus,
+      stripePaymentIntentId: r.stripePaymentIntentId ?? null,
+      customerEmail: r.customerEmail,
+      shippingAddress: r.shippingAddress as ShippingAddress,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      deletedAt: r.deletedAt ?? null,
+    };
+  }
+
+  // ─── Configurations ──────────────────────────────────────────────────────
+
+  async createConfiguration(data: { buildState: BuildState; name?: string; userId?: string }): Promise<Configuration> {
+    const rows = await db.insert(wardrobeConfigurationsTable).values({
+      buildState: data.buildState,
+      name: data.name ?? null,
+      userId: data.userId ?? null,
+    }).returning();
+    return this._mapConfig(rows[0]);
+  }
+
+  async getConfiguration(id: string): Promise<Configuration | undefined> {
+    const rows = await db.select().from(wardrobeConfigurationsTable)
+      .where(and(eq(wardrobeConfigurationsTable.id, id), isNull(wardrobeConfigurationsTable.deletedAt)))
+      .limit(1);
+    return rows[0] ? this._mapConfig(rows[0]) : undefined;
+  }
+
+  async updateConfiguration(id: string, data: { buildState?: BuildState; name?: string }): Promise<Configuration | undefined> {
+    const values: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.buildState !== undefined) values.buildState = data.buildState;
+    if (data.name !== undefined) values.name = data.name;
+    const rows = await db.update(wardrobeConfigurationsTable).set(values).where(eq(wardrobeConfigurationsTable.id, id)).returning();
+    return rows[0] ? this._mapConfig(rows[0]) : undefined;
+  }
+
+  async listConfigurations(userId?: string): Promise<Configuration[]> {
+    const rows = await db.select().from(wardrobeConfigurationsTable)
+      .where(and(isNull(wardrobeConfigurationsTable.deletedAt), userId ? eq(wardrobeConfigurationsTable.userId, userId) : undefined));
+    return rows.map(r => this._mapConfig(r));
+  }
+
+  async deleteConfiguration(id: string): Promise<boolean> {
+    const rows = await db.update(wardrobeConfigurationsTable)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(wardrobeConfigurationsTable.id, id), isNull(wardrobeConfigurationsTable.deletedAt)))
+      .returning();
+    return rows.length > 0;
+  }
+
+  private _mapConfig(r: typeof wardrobeConfigurationsTable.$inferSelect): Configuration {
+    return {
+      id: r.id,
+      userId: r.userId ?? null,
+      buildState: r.buildState as BuildState,
+      name: r.name ?? null,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      deletedAt: r.deletedAt ?? null,
+    };
+  }
+
+  // ─── Catalog: Frames ─────────────────────────────────────────────────────
+
+  async getCatalogFrames(includeInactive = false): Promise<CatalogFrameEntry[]> {
+    const rows = await db.select().from(catalogFramesTable)
+      .where(and(isNull(catalogFramesTable.deletedAt), includeInactive ? undefined : eq(catalogFramesTable.isActive, true)));
+    return rows.map(r => ({
+      id: r.id, widthCm: toNum(r.widthCm), heightCm: toNum(r.heightCm), depthCm: toNum(r.depthCm),
+      priceEur: toNum(r.priceEur), frameType: r.frameType, stockQty: r.stockQty,
+      isActive: r.isActive, imageUrl: r.imageUrl ?? undefined,
+    }));
+  }
+
+  async createCatalogFrame(data: Omit<CatalogFrameEntry, 'id' | 'isActive'>): Promise<CatalogFrameEntry> {
+    const rows = await db.insert(catalogFramesTable).values({
+      widthCm: String(data.widthCm), heightCm: String(data.heightCm), depthCm: String(data.depthCm),
+      priceEur: String(data.priceEur), frameType: data.frameType, stockQty: data.stockQty,
+      imageUrl: data.imageUrl ?? null,
+    }).returning();
+    const r = rows[0];
+    return { id: r.id, widthCm: toNum(r.widthCm), heightCm: toNum(r.heightCm), depthCm: toNum(r.depthCm),
+      priceEur: toNum(r.priceEur), frameType: r.frameType, stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async updateCatalogFrame(id: string, data: Partial<Omit<CatalogFrameEntry, 'id'>>): Promise<CatalogFrameEntry | undefined> {
+    const values: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.widthCm !== undefined) values.widthCm = String(data.widthCm);
+    if (data.heightCm !== undefined) values.heightCm = String(data.heightCm);
+    if (data.depthCm !== undefined) values.depthCm = String(data.depthCm);
+    if (data.priceEur !== undefined) values.priceEur = String(data.priceEur);
+    if (data.frameType !== undefined) values.frameType = data.frameType;
+    if (data.stockQty !== undefined) values.stockQty = data.stockQty;
+    if (data.isActive !== undefined) values.isActive = data.isActive;
+    if (data.imageUrl !== undefined) values.imageUrl = data.imageUrl;
+    const rows = await db.update(catalogFramesTable).set(values).where(eq(catalogFramesTable.id, id)).returning();
+    if (!rows[0]) return undefined;
+    const r = rows[0];
+    return { id: r.id, widthCm: toNum(r.widthCm), heightCm: toNum(r.heightCm), depthCm: toNum(r.depthCm),
+      priceEur: toNum(r.priceEur), frameType: r.frameType, stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async deleteCatalogFrame(id: string): Promise<boolean> {
+    const rows = await db.update(catalogFramesTable).set({ isActive: false, updatedAt: new Date() })
+      .where(eq(catalogFramesTable.id, id)).returning();
+    return rows.length > 0;
+  }
+
+  // ─── Catalog: Doors ──────────────────────────────────────────────────────
+
+  async getCatalogDoors(includeInactive = false): Promise<CatalogDoorEntry[]> {
+    const rows = await db.select().from(catalogDoorsTable)
+      .where(and(isNull(catalogDoorsTable.deletedAt), includeInactive ? undefined : eq(catalogDoorsTable.isActive, true)));
+    return rows.map(r => ({
+      id: r.id, style: r.style, colorId: r.colorId, panelWidthCm: toNum(r.panelWidthCm),
+      priceEur: toNum(r.priceEur), stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined,
+    }));
+  }
+
+  async createCatalogDoor(data: Omit<CatalogDoorEntry, 'id' | 'isActive'>): Promise<CatalogDoorEntry> {
+    const rows = await db.insert(catalogDoorsTable).values({
+      style: data.style, colorId: data.colorId, panelWidthCm: String(data.panelWidthCm),
+      priceEur: String(data.priceEur), stockQty: data.stockQty, imageUrl: data.imageUrl ?? null,
+    }).returning();
+    const r = rows[0];
+    return { id: r.id, style: r.style, colorId: r.colorId, panelWidthCm: toNum(r.panelWidthCm),
+      priceEur: toNum(r.priceEur), stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async updateCatalogDoor(id: string, data: Partial<Omit<CatalogDoorEntry, 'id'>>): Promise<CatalogDoorEntry | undefined> {
+    const values: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.style !== undefined) values.style = data.style;
+    if (data.colorId !== undefined) values.colorId = data.colorId;
+    if (data.panelWidthCm !== undefined) values.panelWidthCm = String(data.panelWidthCm);
+    if (data.priceEur !== undefined) values.priceEur = String(data.priceEur);
+    if (data.stockQty !== undefined) values.stockQty = data.stockQty;
+    if (data.isActive !== undefined) values.isActive = data.isActive;
+    if (data.imageUrl !== undefined) values.imageUrl = data.imageUrl;
+    const rows = await db.update(catalogDoorsTable).set(values).where(eq(catalogDoorsTable.id, id)).returning();
+    if (!rows[0]) return undefined;
+    const r = rows[0];
+    return { id: r.id, style: r.style, colorId: r.colorId, panelWidthCm: toNum(r.panelWidthCm),
+      priceEur: toNum(r.priceEur), stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async deleteCatalogDoor(id: string): Promise<boolean> {
+    const rows = await db.update(catalogDoorsTable).set({ isActive: false, updatedAt: new Date() })
+      .where(eq(catalogDoorsTable.id, id)).returning();
+    return rows.length > 0;
+  }
+
+  // ─── Catalog: Handles ────────────────────────────────────────────────────
+
+  async getCatalogHandles(includeInactive = false): Promise<CatalogHandleEntry[]> {
+    const rows = await db.select().from(catalogHandlesTable)
+      .where(and(isNull(catalogHandlesTable.deletedAt), includeInactive ? undefined : eq(catalogHandlesTable.isActive, true)));
+    return rows.map(r => ({
+      id: r.id, name: r.name, description: r.description,
+      availableColors: (r.availableColors ?? []) as string[],
+      lengthMm: r.lengthMm ?? undefined,
+      price: toNum(r.priceEur), stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined,
+    }));
+  }
+
+  async createCatalogHandle(data: Omit<CatalogHandleEntry, 'id' | 'isActive'>): Promise<CatalogHandleEntry> {
+    const rows = await db.insert(catalogHandlesTable).values({
+      handleType: data.name, name: data.name, description: data.description,
+      availableColors: data.availableColors, lengthMm: data.lengthMm ?? null,
+      priceEur: String(data.price), stockQty: data.stockQty, imageUrl: data.imageUrl ?? null,
+    }).returning();
+    const r = rows[0];
+    return { id: r.id, name: r.name, description: r.description,
+      availableColors: (r.availableColors ?? []) as string[],
+      lengthMm: r.lengthMm ?? undefined, price: toNum(r.priceEur),
+      stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async updateCatalogHandle(id: string, data: Partial<Omit<CatalogHandleEntry, 'id'>>): Promise<CatalogHandleEntry | undefined> {
+    const values: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.name !== undefined) { values.name = data.name; values.handleType = data.name; }
+    if (data.description !== undefined) values.description = data.description;
+    if (data.availableColors !== undefined) values.availableColors = data.availableColors;
+    if (data.lengthMm !== undefined) values.lengthMm = data.lengthMm;
+    if (data.price !== undefined) values.priceEur = String(data.price);
+    if (data.stockQty !== undefined) values.stockQty = data.stockQty;
+    if (data.isActive !== undefined) values.isActive = data.isActive;
+    if (data.imageUrl !== undefined) values.imageUrl = data.imageUrl;
+    const rows = await db.update(catalogHandlesTable).set(values).where(eq(catalogHandlesTable.id, id)).returning();
+    if (!rows[0]) return undefined;
+    const r = rows[0];
+    return { id: r.id, name: r.name, description: r.description,
+      availableColors: (r.availableColors ?? []) as string[],
+      lengthMm: r.lengthMm ?? undefined, price: toNum(r.priceEur),
+      stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async deleteCatalogHandle(id: string): Promise<boolean> {
+    const rows = await db.update(catalogHandlesTable).set({ isActive: false, updatedAt: new Date() })
+      .where(eq(catalogHandlesTable.id, id)).returning();
+    return rows.length > 0;
+  }
+
+  // ─── Catalog: Interiors ──────────────────────────────────────────────────
+
+  async getCatalogInteriors(includeInactive = false): Promise<CatalogInteriorEntry[]> {
+    const rows = await db.select().from(catalogInteriorsTable)
+      .where(and(isNull(catalogInteriorsTable.deletedAt), includeInactive ? undefined : eq(catalogInteriorsTable.isActive, true)));
+    return rows.map(r => ({
+      id: r.id, itemType: r.itemType, priceEur: toNum(r.priceEur),
+      stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined,
+    }));
+  }
+
+  async createCatalogInterior(data: Omit<CatalogInteriorEntry, 'id' | 'isActive'>): Promise<CatalogInteriorEntry> {
+    const rows = await db.insert(catalogInteriorsTable).values({
+      itemType: data.itemType, priceEur: String(data.priceEur),
+      stockQty: data.stockQty, imageUrl: data.imageUrl ?? null,
+    }).returning();
+    const r = rows[0];
+    return { id: r.id, itemType: r.itemType, priceEur: toNum(r.priceEur),
+      stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async updateCatalogInterior(id: string, data: Partial<Omit<CatalogInteriorEntry, 'id'>>): Promise<CatalogInteriorEntry | undefined> {
+    const values: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.itemType !== undefined) values.itemType = data.itemType;
+    if (data.priceEur !== undefined) values.priceEur = String(data.priceEur);
+    if (data.stockQty !== undefined) values.stockQty = data.stockQty;
+    if (data.isActive !== undefined) values.isActive = data.isActive;
+    if (data.imageUrl !== undefined) values.imageUrl = data.imageUrl;
+    const rows = await db.update(catalogInteriorsTable).set(values).where(eq(catalogInteriorsTable.id, id)).returning();
+    if (!rows[0]) return undefined;
+    const r = rows[0];
+    return { id: r.id, itemType: r.itemType, priceEur: toNum(r.priceEur),
+      stockQty: r.stockQty, isActive: r.isActive, imageUrl: r.imageUrl ?? undefined };
+  }
+
+  async deleteCatalogInterior(id: string): Promise<boolean> {
+    const rows = await db.update(catalogInteriorsTable).set({ isActive: false, updatedAt: new Date() })
+      .where(eq(catalogInteriorsTable.id, id)).returning();
+    return rows.length > 0;
+  }
+
+  // ─── Catalog: Colors ─────────────────────────────────────────────────────
+
+  async getCatalogColors(includeInactive = false): Promise<CatalogColorEntry[]> {
+    const rows = await db.select().from(catalogColorsTable)
+      .where(and(isNull(catalogColorsTable.deletedAt), includeInactive ? undefined : eq(catalogColorsTable.isActive, true)));
+    return rows.map(r => ({
+      id: r.id, name: r.name, hex: r.hex, priceModifier: toNum(r.priceModifier),
+      appliesTo: (r.appliesTo ?? []) as string[], isActive: r.isActive,
+    }));
+  }
+
+  async createCatalogColor(data: Omit<CatalogColorEntry, 'isActive'>): Promise<CatalogColorEntry> {
+    const rows = await db.insert(catalogColorsTable).values({
+      id: data.id, name: data.name, hex: data.hex,
+      priceModifier: String(data.priceModifier), appliesTo: data.appliesTo,
+    }).returning();
+    const r = rows[0];
+    return { id: r.id, name: r.name, hex: r.hex, priceModifier: toNum(r.priceModifier),
+      appliesTo: (r.appliesTo ?? []) as string[], isActive: r.isActive };
+  }
+
+  async updateCatalogColor(id: string, data: Partial<Omit<CatalogColorEntry, 'id'>>): Promise<CatalogColorEntry | undefined> {
+    const values: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.name !== undefined) values.name = data.name;
+    if (data.hex !== undefined) values.hex = data.hex;
+    if (data.priceModifier !== undefined) values.priceModifier = String(data.priceModifier);
+    if (data.appliesTo !== undefined) values.appliesTo = data.appliesTo;
+    if (data.isActive !== undefined) values.isActive = data.isActive;
+    const rows = await db.update(catalogColorsTable).set(values).where(eq(catalogColorsTable.id, id)).returning();
+    if (!rows[0]) return undefined;
+    const r = rows[0];
+    return { id: r.id, name: r.name, hex: r.hex, priceModifier: toNum(r.priceModifier),
+      appliesTo: (r.appliesTo ?? []) as string[], isActive: r.isActive };
+  }
+
+  async deleteCatalogColor(id: string): Promise<boolean> {
+    const rows = await db.update(catalogColorsTable).set({ isActive: false, updatedAt: new Date() })
+      .where(eq(catalogColorsTable.id, id)).returning();
+    return rows.length > 0;
+  }
+
+  // ─── Catalog: Image upload ───────────────────────────────────────────────
+
+  async setCatalogImage(entity: 'frames' | 'doors' | 'handles' | 'interiors', id: string, imageUrl: string): Promise<boolean> {
+    const tableMap = {
+      frames: catalogFramesTable,
+      doors: catalogDoorsTable,
+      handles: catalogHandlesTable,
+      interiors: catalogInteriorsTable,
+    } as const;
+    const table = tableMap[entity];
+    const rows = await db.update(table).set({ imageUrl, updatedAt: new Date() } as never)
+      .where(eq((table as typeof catalogFramesTable).id, id)).returning();
+    return rows.length > 0;
+  }
+}
+
+// ─── Export ───────────────────────────────────────────────────────────────────
+
+export const storage: IStorage = process.env.DATABASE_URL
+  ? new DatabaseStorage()
+  : new MemStorage();
