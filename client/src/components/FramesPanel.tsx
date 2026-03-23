@@ -95,8 +95,15 @@ export default function FramesPanel({
 
     if (dragSection === targetSection) {
       // Same-section reorder
+      // For front, include corner frames so they appear in the list and can be dragged;
+      // PaxConfigurator.handleReorderFrames will re-pin corners to the edges regardless.
+      const frontAll = [
+        ...(leftCorner ? [leftCorner] : []),
+        ...frontRegular,
+        ...(rightCorner ? [rightCorner] : []),
+      ];
       const sectionFrames =
-        targetSection === 'front' ? [...frontRegular]
+        targetSection === 'front' ? frontAll
         : targetSection === 'right-side' ? [...rightSideWall]
         : [...leftSideWall];
       const fromIdx = sectionFrames.findIndex(f => f.id === draggedId);
@@ -106,9 +113,7 @@ export default function FramesPanel({
       const [moved] = reordered.splice(fromIdx, 1);
       reordered.splice(toIdx, 0, moved);
       const newOrder = [
-        ...(leftCorner ? [leftCorner.id] : []),
-        ...(targetSection === 'front' ? reordered : frontRegular).map(f => f.id),
-        ...(rightCorner ? [rightCorner.id] : []),
+        ...(targetSection === 'front' ? reordered : frontAll).map(f => f.id),
         ...(targetSection === 'right-side' ? reordered : rightSideWall).map(f => f.id),
         ...(targetSection === 'left-side' ? reordered : leftSideWall).map(f => f.id),
       ];
@@ -186,7 +191,6 @@ export default function FramesPanel({
   }, [availableCornerOrientations]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAddRegularFrame = () => {
-    const wall = effectiveTargetWall !== 'front' ? effectiveTargetWall : undefined;
     const frame: Omit<RegularFrame, 'id'> = {
       type: 'regular',
       width: regularWidth,
@@ -194,7 +198,7 @@ export default function FramesPanel({
       depth: globalDepth,
       color,
       x: 0,
-      ...(wall ? { wall } : {}),
+      wall: effectiveTargetWall,
     };
     onAddFrame(frame);
   };
@@ -393,9 +397,9 @@ export default function FramesPanel({
               className={`rounded-lg transition-colors ${sectionDragOver === 'front' ? 'bg-primary/5 ring-1 ring-primary/30' : ''}`}
             >
               {[
-                ...(leftCorner ? [{ frame: leftCorner, draggable: false, section: 'front' as const }] : []),
+                ...(leftCorner ? [{ frame: leftCorner, draggable: true, section: 'front' as const }] : []),
                 ...frontRegular.map(f => ({ frame: f, draggable: true, section: 'front' as const })),
-                ...(rightCorner ? [{ frame: rightCorner, draggable: false, section: 'front' as const }] : []),
+                ...(rightCorner ? [{ frame: rightCorner, draggable: true, section: 'front' as const }] : []),
               ].map(({ frame, draggable, section }) => {
                 const idx = frames.findIndex(f => f.id === frame.id);
                 const isDragging = draggedId === frame.id;

@@ -302,7 +302,7 @@ export default function Scene3D({
       // armEndZ: where side-wall slots begin on the Z axis.
       // With a corner frame use its arm geometry; without one, start right at the back wall.
       const armEndZ = cornerFrame
-        ? -cornerFrame.depth / 2 + 8 + 100
+        ? -cornerFrame.depth / 2 + 100
         : roomDimsRef.current.backZ;
       const otherSideFrames = currentFrames
         .filter(f => f.wall === wall && f.id !== draggedFrameId && f.type === 'regular')
@@ -429,8 +429,9 @@ export default function Scene3D({
           // Compute valid placement bounds in frame-space (x=0 = left wall inner face)
           const leftCornerF  = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'left');
           const rightCornerF = currentFrames.find(f => f.type === 'corner' && (f as CornerFrame).orientation === 'right' && f.id !== dragStateRef.current.draggedFrameId);
-          // Left corner arm100 goes in −X; only arm50 (53cm) blocks the front wall +X axis
-          const leftBound  = leftCornerF  ? CORNER_FRAME_BASE_WIDTH : 0;
+          // Left corner: arm50 front face occupies [leftCornerF.x, leftCornerF.x + 53].
+          // Regular frames must start after the front face, not just after arm width.
+          const leftBound  = leftCornerF  ? leftCornerF.x + CORNER_FRAME_BASE_WIDTH : 0;
           const rightBound = rightCornerF ? rightCornerF.x              : roomWidthRef.current;
 
           const rawX = planeIntersectPoint.x - frameWidth / 2;
@@ -500,7 +501,7 @@ export default function Scene3D({
           // armEndZ: absolute world-Z where the corner arm terminates.
           // null when no corner exists (no-corner free-placement mode).
           const armEndZ = cornerFrameForWall
-            ? -cornerFrameForWall.depth / 2 + 8 + 100
+            ? -cornerFrameForWall.depth / 2 + 100
             : null;
 
           // Z axis: freely draggable along the wall, clamped to room depth bounds.
@@ -968,6 +969,11 @@ export default function Scene3D({
     };
 
     sortedFrames.forEach((frame) => {
+      // Hide the dragged frame — the ghost mesh provides visual feedback.
+      // Without this, when the frame crosses a wall boundary mid-drag, React
+      // re-renders it at its stale position on the new wall, causing overlap.
+      if (dragStateRef.current.isDragging && frame.id === dragStateRef.current.draggedFrameId) return;
+
       const isSelected = selectedFrameId === frame.id;
 
       // BB = baseboard thickness (cm) — offset keeps frame clear of skirting
@@ -981,7 +987,7 @@ export default function Scene3D({
           : roomDimsRef.current.rightX - BB - refDepth / 2;
         // Z: corner frames use armEndZ-relative; no-corner frames store absolute world Z in frame.x
         const posZ = rightCornerFrame
-          ? -refDepth / 2 + 8 + 100 + frame.x          // relative to armEndZ (legacy)
+          ? -refDepth / 2 + 100 + frame.x          // relative to armEndZ (legacy)
           : frame.x;                                    // absolute world Z (free-placement)
         const frameGroup3D = createRealisticFrame(frame.width, frame.height, frame.depth, frame.color, 0, isSelected, frame.id);
         frameGroup3D.rotation.y = -Math.PI / 2;
@@ -1000,7 +1006,7 @@ export default function Scene3D({
         // Z: corner frames use armEndZ-relative; no-corner frames store absolute world Z in frame.x.
         // rotation.y = +PI/2 → local +X maps to world -Z, so pivot is at the far-Z edge of the frame.
         const posZ = leftCornerFrame
-          ? -refDepth / 2 + 8 + 100 + frame.x + frame.width   // relative (legacy)
+          ? -refDepth / 2 + 100 + frame.x + frame.width   // relative (legacy)
           : frame.x + frame.width;                             // absolute world Z
         const frameGroup3D = createRealisticFrame(frame.width, frame.height, frame.depth, frame.color, 0, isSelected, frame.id);
         frameGroup3D.rotation.y = Math.PI / 2;
@@ -1366,7 +1372,7 @@ export default function Scene3D({
     // ── Side-wall frame labels ───────────────────────────────────────────────
     // For both walls (with or without a corner frame), the world-Z center of
     // a side-wall frame simplifies to:  armEndZ + f.x + fw/2
-    // where armEndZ = cornerFrame ? -cornerFrame.depth/2 + 8 + 100 : 0
+    // where armEndZ = cornerFrame ? -cornerFrame.depth/2 + 100 : 0
     const { leftX, rightX } = roomDimsRef.current;
     const BB_LABEL = 2; // baseboard offset (matches renderer)
 
@@ -1377,7 +1383,7 @@ export default function Scene3D({
     ) => {
       const fw = getFrameWidth(f);
       const refDepth = cornerFrame?.depth ?? f.depth;
-      const armEndZ = cornerFrame ? -cornerFrame.depth / 2 + 8 + 100 : 0;
+      const armEndZ = cornerFrame ? -cornerFrame.depth / 2 + 100 : 0;
       const centerZ = armEndZ + f.x + fw / 2;
       const posX = wall === 'right-side'
         ? (cornerFrame ? cornerFrame.x + CORNER_FRAME_BASE_WIDTH + refDepth / 2 : rightX - BB_LABEL - refDepth / 2)

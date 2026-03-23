@@ -116,21 +116,39 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
         );
       } else if (frame.type === 'regular') {
         if (requestedWall === 'left-side' && hasLeftCorner) {
-          x = prev.frames.filter(f => f.wall === 'left-side').reduce((sum, f) => sum + getFrameWidth(f), 0);
+          // Place after the rightmost edge of existing side frames (not sum of widths,
+          // which breaks if any frame was dragged to a non-sequential position).
+          x = prev.frames
+            .filter(f => f.wall === 'left-side')
+            .reduce((max, f) => Math.max(max, f.x + getFrameWidth(f)), 0);
           baseFrames = prev.frames;
           wall = 'left-side';
         } else if (requestedWall === 'right-side' && hasRightCorner) {
-          x = prev.frames.filter(f => f.wall === 'right-side').reduce((sum, f) => sum + getFrameWidth(f), 0);
-          baseFrames = prev.frames;
-          wall = 'right-side';
-        } else if (!requestedWall && hasRightCorner) {
-          // Legacy auto-routing: unspecified wall + right corner → right-side
-          x = prev.frames.filter(f => f.wall === 'right-side').reduce((sum, f) => sum + getFrameWidth(f), 0);
+          x = prev.frames
+            .filter(f => f.wall === 'right-side')
+            .reduce((max, f) => Math.max(max, f.x + getFrameWidth(f)), 0);
           baseFrames = prev.frames;
           wall = 'right-side';
         } else {
-          x = calculateTotalWidth(prev.frames);
-          baseFrames = prev.frames;
+          // 'front' or undefined → place on front wall
+          if (hasRightCorner) {
+            // Insert before the right corner: position = sum of all front frames except the right corner
+            const frontExcRight = prev.frames.filter(
+              f => f.wall !== 'left-side' && f.wall !== 'right-side' &&
+                !(f.type === 'corner' && (f as CornerFrame).orientation === 'right')
+            );
+            x = frontExcRight.reduce((sum, f) => sum + getFrameWidth(f), 0);
+            // Shift the right corner right to make room
+            const newWidth = (frame as Omit<RegularFrame, 'id'>).width;
+            baseFrames = prev.frames.map(f =>
+              (f.type === 'corner' && (f as CornerFrame).orientation === 'right')
+                ? { ...f, x: f.x + newWidth }
+                : f
+            );
+          } else {
+            x = calculateTotalWidth(prev.frames);
+            baseFrames = prev.frames;
+          }
         }
       } else {
         x = calculateTotalWidth(prev.frames);
@@ -213,10 +231,19 @@ export default function PaxConfigurator({ onAddToCart }: PaxConfiguratorProps) {
       const frame = prev.frames.find(f => f.id === frameId);
       if (!frame || frame.type !== 'regular') return prev;
 
-      // Only update the wall property — handlePositionFrame sets the correct x immediately after.
-      // Repacking all frames here caused other frames to jump out of their free positions.
       const newWall: 'left-side' | 'right-side' | undefined = targetWall === 'front' ? undefined : targetWall;
-      const frames = prev.frames.map(f => f.id === frameId ? { ...f, wall: newWall } as Frame : f);
+
+      // Set x to the rightmost edge of the target side wall so the frame is appended
+      // without gaps or overlaps. For 3D drag, handlePositionFrame fires immediately
+      // after and overwrites this with the precise dropped position.
+      let newX = frame.x;
+      if (newWall === 'left-side' || newWall === 'right-side') {
+        newX = prev.frames
+          .filter(f => f.wall === newWall && f.id !== frameId)
+          .reduce((max, f) => Math.max(max, f.x + getFrameWidth(f)), 0);
+      }
+
+      const frames = prev.frames.map(f => f.id === frameId ? { ...f, wall: newWall, x: newX } as Frame : f);
       return { ...prev, frames, totalWidthCm: calculateTotalWidth(frames) };
     });
   };
